@@ -63,6 +63,8 @@ def parser():
     s.add_argument("--search")
     s.add_argument("--locator")
     s.add_argument("--limit", type=int, default=25)
+    s.add_argument("--normalized", action="store_true",
+                   help="Ignore whitespace and full/half-width differences when using --search")
 
     s = sub.add_parser("list", help="Read-only inventory of documents, claims and evidence")
     s.add_argument("workspace")
@@ -116,6 +118,8 @@ def parser():
     s.add_argument("--output", required=True)
     s.add_argument("--all", action="store_true", help="Include already reviewed evidence items")
     s.add_argument("--context", type=int, default=1, help="Adjacent segments before/after target (0..5)")
+    s.add_argument("--full-context", action="store_true",
+                   help="Include full pages/segments instead of centered excerpts for long segments")
     s.add_argument("--overwrite", action="store_true")
 
     s = sub.add_parser("review-apply", help="Apply researcher decisions from a completed review sheet")
@@ -243,7 +247,8 @@ def main(argv=None):
             if args.limit <= 0 or args.limit > 1000:
                 raise EvidenceError("--limit must be 1..1000.")
             result = list_segments(args.workspace, args.document,
-                                   args.search, args.locator, args.limit)
+                                   args.search, args.locator, args.limit,
+                                   normalized=args.normalized)
         elif args.command == "list":
             result = list_registry(args.workspace, only=args.only, pending_only=args.pending)
         elif args.command == "claim":
@@ -266,7 +271,8 @@ def main(argv=None):
                                                      args.reviewer, args.note), "status": args.status}
         elif args.command == "review-sheet":
             payload, count = generate_review_sheet(
-                args.workspace, include_all=args.all, context_segments=args.context
+                args.workspace, include_all=args.all, context_segments=args.context,
+                full_context=args.full_context,
             )
             out = write_atomic(args.output, payload, args.overwrite)
             result = {"sheet": str(out), "items": count, "include_all": args.all,

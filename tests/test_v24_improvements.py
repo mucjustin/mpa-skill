@@ -326,5 +326,77 @@ class TestPdfBackendPriority(Base):
                 core.extract(fake_pdf)
 
 
+class TestV241FieldPolish(Base):
+    def test_pdf_ingest_reports_low_text_pages(self):
+        fake_pdf = self.root / "mixed.pdf"
+        fake_pdf.write_bytes(b"%PDF-1.4\n")
+        pages = [
+            ("p.1", "封面标题"),
+            ("p.2", "这是一页包含足够多正文内容的正式政策分析报告，超过四十个字符因此不会被标记为低文本页。"),
+            ("p.3", "附录二：扫描件"),
+        ]
+        with mock.patch.object(core, "extract", return_value=("pymupdf-pages-v1", pages)):
+            res = core.import_document(self.ws, fake_pdf)
+        self.assertEqual(res["low_text_pages"], ["p.1", "p.3"])
+        self.assertIn("scanned", res["note"])
+
+    def test_segments_normalized_search_and_centered_preview(self):
+        long_text = ("前文填充" * 120) + "政府动用政治维稳\n经费支出垫付。" + ("后文填充" * 120)
+        doc = self.source("wrapped.txt", long_text)
+        # Exact search fails on line break, normalized succeeds and centers preview on match
+        p_exact = core.list_segments(self.ws, doc, search="政治维稳经费")
+        self.assertEqual(p_exact, [])
+        # Put the wrapped text inside a single multi-line PDF-style segment to verify normalized match
+        with core.connect(self.ws) as conn:
+            conn.execute("INSERT INTO segments VALUES (?,?,?)", (doc, "p.99", long_text))
+        code, hits, err = run_cli("segments", self.ws, doc, "--search", "政治维稳经费", "--normalized")
+        self.assertEqual(code, 0, err)
+        self.assertEqual([h["locator"] for h in hits], ["p.99"])
+        self.assertIn("政治维稳", hits[0]["content"])
+        self.assertIn("preview only", hits[0]["content"])
+
+    def test_review_sheet_centers_long_target_and_supports_full_context(self):
+        prev_page = "前页开头。" + ("甲" * 300) + "前页结尾关键句。"
+        target_page = ("乙" * 320) + "目标逐字引文在这里。" + ("丙" * 320)
+        next_page = "后页开头关键句。" + ("丁" * 300) + "后页结尾。"
+        doc = self.source("dummy.txt", "占位\n")
+        with core.connect(self.ws) as conn:
+            conn.execute("DELETE FROM segments WHERE doc_id=?", (doc,))
+            conn.executemany(
+                "INSERT INTO segments VALUES (?,?,?)",
+                [(doc, "p.1", prev_page), (doc, "p.2", target_page), (doc, "p.3", next_page)],
+            )
+        c1 = core.add_claim(self.ws, "测试", "长页摘录")
+        core.add_evidence(self.ws, c1, doc, "p.2", "目标逐字引文在这里。")
+        compact, _ = generate_review_sheet(self.ws, context_segments=1, full_context=False)
+        full, _ = generate_review_sheet(self.ws, context_segments=1, full_context=True)
+        self.assertIn("目标逐字引文在这里。", compact)
+        self.assertIn("前页结尾关键句。", compact)
+        self.assertIn("后页开头关键句。", compact)
+        self.assertIn("preceding text omitted", compact)
+        self.assertLess(len(compact), len(full))
+
+    def test_check_draft_merges_wrapped_lines_and_skips_academic_citations(self):
+        doc = self.source("s.txt", "流程耗时下降。\n")
+        c1 = core.add_claim(self.ws, "耗时", "耗时下降", "causal")
+        core.add_evidence(self.ws, c1, doc, "L1", "流程耗时下降")
+        draft = self.root / "wrapped-draft.md"
+        draft.write_text(
+            "利益相关者的多样性导致了政策分歧[1]。\n"
+            "价值冲突导致问题的抗解化10。\n"
+            "地方政府的选择性应对推动了矛盾积累（郁建兴，2016）。\n"
+            "单一的治理手段\n"
+            f"导致事件的解决陷入停滞[{c1}]。\n"
+            "这种机制必然有效。\n",
+            encoding="utf-8",
+        )
+        rep = check_draft(self.ws, draft)
+        codes = [i["code"] for i in rep["issues"]]
+        self.assertEqual(rep["literature_citations_skipped"], 3)
+        self.assertEqual(rep["tagged_sentences"], 1)
+        self.assertNotIn("untagged_causal_statement", codes)
+        self.assertIn("overclaiming_language", codes)
+
+
 if __name__ == "__main__":
     unittest.main()

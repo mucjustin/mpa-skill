@@ -16,11 +16,35 @@ ITEM_MARKER = re.compile(r"<!--\s*REVIEW_ITEM:\s*(E\d{4,})\s*-->")
 DECISION_LINE = re.compile(r"^\s*-\s*Decision\s*:\s*(.*)$", re.IGNORECASE)
 NOTE_LINE = re.compile(r"^\s*-\s*Note\s*:\s*(.*)$", re.IGNORECASE)
 VALID_DECISIONS = {"pending", "verified", "disputed", "rejected"}
-MAX_CONTEXT_CHARS = 400
+MAX_NEIGHBOR_CHARS = 240
+TARGET_EXCERPT_THRESHOLD = 450
+TARGET_EXCERPT_RADIUS = 180
+
+
+def _excerpt_target(text: str, quote: str, full_context: bool) -> str:
+    if full_context or len(text) <= TARGET_EXCERPT_THRESHOLD:
+        return text
+    idx = text.find(quote)
+    if idx < 0:
+        return text[:TARGET_EXCERPT_THRESHOLD] + " [excerpt truncated; use --full-context for full page]"
+    start = max(0, idx - TARGET_EXCERPT_RADIUS)
+    end = min(len(text), idx + len(quote) + TARGET_EXCERPT_RADIUS)
+    prefix = "[... preceding text omitted] " if start > 0 else ""
+    suffix = " [following text omitted ...]" if end < len(text) else ""
+    return f"{prefix}{text[start:end]}{suffix}"
+
+
+def _excerpt_neighbor(text: str, position: str, full_context: bool) -> str:
+    if full_context or len(text) <= MAX_NEIGHBOR_CHARS:
+        return text
+    if position == "before":
+        return "[... earlier text omitted] " + text[-MAX_NEIGHBOR_CHARS:]
+    return text[:MAX_NEIGHBOR_CHARS] + " [later text omitted ...]"
 
 
 def _context_window(conn, doc_id: str, start_locator: str, end_locator: str | None,
-                    context_segments: int) -> list[tuple[str, str, bool]]:
+                    context_segments: int, quote: str = "",
+                    full_context: bool = False) -> list[tuple[str, str, bool]]:
     start_row = conn.execute(
         "SELECT rowid FROM segments WHERE doc_id=? AND locator=?",
         (doc_id, start_locator),
@@ -46,14 +70,19 @@ def _context_window(conn, doc_id: str, start_locator: str, end_locator: str | No
     for row in rows:
         is_target = start_row["rowid"] <= row["rowid"] <= end_id
         text = row["content"]
-        if not is_target and len(text) > MAX_CONTEXT_CHARS:
-            text = text[:MAX_CONTEXT_CHARS] + " [context truncated]"
+        if is_target:
+            text = _excerpt_target(text, quote, full_context)
+        elif row["rowid"] < start_row["rowid"]:
+            text = _excerpt_neighbor(text, "before", full_context)
+        else:
+            text = _excerpt_neighbor(text, "after", full_context)
         out.append((row["locator"], text, is_target))
     return out
 
 
 def generate_review_sheet(workspace, *, include_all: bool = False,
-                          context_segments: int = 1) -> tuple[str, int]:
+                          context_segments: int = 1,
+                          full_context: bool = False) -> tuple[str, int]:
     """Build a Markdown review sheet for human verification; return (markdown, item_count)."""
     if context_segments < 0 or context_segments > 5:
         raise EvidenceError("--context must be between 0 and 5.")
@@ -108,8 +137,10 @@ def generate_review_sheet(workspace, *, include_all: bool = False,
                 "**原文定位及上下文**：",
                 "",
             ]
-            window = _context_window(conn, row["doc_id"], row["locator"], row["locator_end"],
-                                     context_segments)
+            window = _context_window(
+                conn, row["doc_id"], row["locator"], row["locator_end"],
+                context_segments, quote=row["quote"], full_context=full_context,
+            )
             for seg_loc, seg_text, is_target in window:
                 tag = " **[目标定位]**" if is_target else ""
                 safe_text = seg_text.replace("\n", "\n> ")

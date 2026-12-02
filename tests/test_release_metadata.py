@@ -14,8 +14,8 @@ spec.loader.exec_module(module)
 
 class ReleaseContractTests(unittest.TestCase):
     def test_version_matches_release_docs(self):
-        self.assertEqual(module.skill_version(), "2.4.0")
-        self.assertEqual(module.validate(), "2.4.0")
+        self.assertEqual(module.skill_version(), "2.4.1")
+        self.assertEqual(module.validate(), "2.4.1")
 
     def test_different_changelog_version_is_rejected(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -57,7 +57,7 @@ class ReleaseContractTests(unittest.TestCase):
                             module.skill_version(root)
 
     def test_packaging_version_matches_skill_version(self):
-        self.assertEqual(module.project_version(), "2.4.0")
+        self.assertEqual(module.project_version(), "2.4.1")
         self.assertEqual(module.project_version(), module.skill_version())
 
     def test_packaging_drift_is_rejected(self):

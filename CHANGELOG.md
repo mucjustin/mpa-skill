@@ -20,6 +20,19 @@
 
 ## [Unreleased]
 
+## [2.4.1] - 2026-12-02
+
+### Added
+
+- `ingest` 导入 PDF 时自动检测极低文本页（`< 40` 字符）并在返回中给出 `low_text_pages` 与提示，便于第一时间发现扫描件附录、纯图页或封面页。
+- `segments --search` 新增 `--normalized` 选项（忽略空白与全半角差异，解决中文 PDF 跨行断词搜不到的问题），并围绕命中词居中截取 300 字预览窗口。
+- `review-sheet` 新增 `--full-context` 选项；默认对长段落/整页 PDF 按引文位置前后 ±180 字居中摘录，邻页按边界取前页末尾/后页开头（≤240 字），大幅压缩 PDF 复核单阅读体积。
+- `check-draft` 新增 `literature_citations_skipped` 统计字段：自动合并段内硬换行，并跳过带学术引文标记（`[1]`、`（作者，年份）`、中文句尾脚注号）的文献转述句，降低长文自检噪音（过度断言 `overclaiming_language` 仍照常检查）。
+
+### Validation
+
+- 本地双环境（系统 Python 与含 `pymupdf/pdfplumber/pypdf` 的 Python 3.12 环境）85 个单元测试、`tools/check_release.py`、`tools/package_skill.py` 与真实 51 页中文案例 PDF 复测全部通过。
+
 ## [2.4.0] - 2026-12-01
 
 ### Added

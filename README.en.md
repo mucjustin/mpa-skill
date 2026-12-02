@@ -69,7 +69,7 @@ Two behavioral gates run throughout:
 
 ---
 
-**Current version: v2.4.0.** [GitHub Release and ZIP](https://github.com/mucjustin/mpa-skill/releases/latest) · [Changelog](CHANGELOG.md) · [Release checklist](docs/release-checklist.md). Merging code alone does not create a GitHub Release.
+**Current version: v2.4.1.** [GitHub Release and ZIP](https://github.com/mucjustin/mpa-skill/releases/latest) · [Changelog](CHANGELOG.md) · [Release checklist](docs/release-checklist.md). Merging code alone does not create a GitHub Release.
 
 ## 🚀 Quick start
 

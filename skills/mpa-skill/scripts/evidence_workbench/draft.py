@@ -33,25 +33,82 @@ REFERENCE_HEADING = re.compile(
     re.IGNORECASE,
 )
 MD_TABLE_SEP = re.compile(r"^\|?(?:\s*:?-{3,}:?\s*\|)+\s*$")
+# Standard academic citation markers (bracketed numeric refs, author-year, or CJK inline footnote numbers).
+ACADEMIC_CITATION = re.compile(
+    r"\[(?:\d+(?:\s*[-,–]\s*\d+)*)\]|"
+    r"[（(][^（）()]{1,40}(?:19|20)\d{2}[a-z]?[^（）()]{0,15}[）)]|"
+    r"[一-龥”》）]\d{1,3}(?=[。！？!?；;，,]|$)"
+)
+TERMINAL_PUNCT = ("。", "！", "？", "!", "?", "；", ";", "：", ":", ".")
+BLOCK_START = re.compile(
+    r"^(?:#{1,6}\s|[-*+]\s|>\s|\||```|~~~|"
+    r"(?:第[一二三四五六七八九十\d]+[章节部分]|[一二三四五六七八九十]+、|（[一二三四五六七八九十\d]+）|\(\d+\)|\d+[.、]\s|\d+\s+))"
+)
+
+
+def _join_wrapped(prev: str, nxt: str) -> str:
+    if prev and nxt and prev[-1].isascii() and prev[-1].isalnum() and nxt[0].isascii() and nxt[0].isalnum():
+        return prev + " " + nxt
+    return prev + nxt
+
+
+def _merge_paragraphs(segments, include_references=False):
+    """Merge hard-wrapped lines inside the same paragraph while preserving starting locator."""
+    in_fence = False
+    buf_loc = None
+    buf_text = ""
+
+    def flush():
+        nonlocal buf_loc, buf_text
+        if buf_loc is not None and buf_text:
+            item = (buf_loc, buf_text)
+            buf_loc, buf_text = None, ""
+            return item
+        return None
+
+    for locator, content in segments:
+        stripped = content.strip()
+        if stripped.startswith(("```", "~~~")):
+            emitted = flush()
+            if emitted:
+                yield emitted
+            in_fence = not in_fence
+            continue
+        if in_fence:
+            continue
+        if not include_references and REFERENCE_HEADING.match(stripped):
+            emitted = flush()
+            if emitted:
+                yield emitted
+            break
+        if not stripped or stripped.startswith("#") or MD_TABLE_SEP.match(stripped):
+            emitted = flush()
+            if emitted:
+                yield emitted
+            continue
+        # Standalone page numbers (common in PDF-extracted drafts) break nothing if ignored.
+        if stripped.isdigit() and len(stripped) <= 4:
+            continue
+        if buf_loc is None:
+            buf_loc, buf_text = locator, stripped
+        elif (not buf_text.endswith(TERMINAL_PUNCT)
+              and not BLOCK_START.match(stripped)
+              and not buf_text.endswith(("]", "】"))):
+            buf_text = _join_wrapped(buf_text, stripped)
+        else:
+            yield buf_loc, buf_text
+            buf_loc, buf_text = locator, stripped
+    emitted = flush()
+    if emitted:
+        yield emitted
 
 
 def _draft_sentences(path: Path, include_references=False):
     if path.stat().st_size > MAX_BYTES:
         raise EvidenceError("Draft exceeds the 30 MiB limit.")
     _, segments = extract(path)
-    in_fence = False
-    for locator, content in segments:
-        stripped = content.strip()
-        if stripped.startswith(("```", "~~~")):
-            in_fence = not in_fence
-            continue
-        if in_fence:
-            continue
-        if not include_references and REFERENCE_HEADING.match(stripped):
-            break
-        if not stripped or stripped.startswith("#") or MD_TABLE_SEP.match(stripped):
-            continue
-        for piece in SENTENCE_END.split(content):
+    for locator, paragraph in _merge_paragraphs(segments, include_references=include_references):
+        for piece in SENTENCE_END.split(paragraph):
             sentence = piece.strip()
             if not sentence or sentence.startswith("#"):
                 continue
@@ -80,7 +137,7 @@ def check_draft(workspace, draft_path, include_references=False):
     path = Path(draft_path).expanduser().resolve(strict=True)
     with connect(workspace) as conn:
         states = _claim_state(conn)
-    issues, used, sentences, tagged = [], {}, 0, 0
+    issues, used, sentences, tagged, lit_skipped = [], {}, 0, 0, 0
 
     def flag(severity, code, where, sentence, claim=None):
         item = {"severity": severity, "code": code, "where": where, "sentence": sentence[:160]}
@@ -95,7 +152,10 @@ def check_draft(workspace, draft_path, include_references=False):
         if tags:
             tagged += 1
         elif causal_words:
-            flag("warning", "untagged_causal_statement", where, sentence)
+            if ACADEMIC_CITATION.search(sentence):
+                lit_skipped += 1
+            else:
+                flag("warning", "untagged_causal_statement", where, sentence)
         if OVERCLAIM.search(sentence):
             flag("warning", "overclaiming_language", where, sentence)
         for cid in tags:
@@ -126,6 +186,7 @@ def check_draft(workspace, draft_path, include_references=False):
         "draft": path.name,
         "sentences": sentences,
         "tagged_sentences": tagged,
+        "literature_citations_skipped": lit_skipped,
         "ok": not any(i["severity"] == "error" for i in issues),
         "claim_coverage": coverage,
         "claims_not_used": unused,

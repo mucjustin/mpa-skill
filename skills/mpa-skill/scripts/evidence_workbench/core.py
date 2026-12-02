@@ -428,11 +428,36 @@ def import_document(workspace: str | Path, filename: str | Path):
         finally:
             if temp.exists():
                 temp.unlink()
-        return {"doc_id": doc_id, "segments": len(segments), "duplicate": False,
-                "snapshot_sha256": filehash}
+        out = {"doc_id": doc_id, "segments": len(segments), "duplicate": False,
+               "snapshot_sha256": filehash}
+        if ext == ".pdf":
+            low_text = [loc for loc, txt in segments if len(txt.strip()) < 40]
+            if low_text:
+                out["low_text_pages"] = low_text
+                out["note"] = (
+                    "Some PDF pages have very little extracted text (<40 chars) and may be "
+                    "cover pages, figures, or scanned images."
+                )
+        return out
 
 
-def list_segments(workspace, doc_id, search=None, locator=None, limit=25):
+def _preview_around(content: str, match_span: str | None = None, limit: int = 300) -> str:
+    if len(content) <= limit:
+        return content
+    if match_span:
+        idx = content.find(match_span)
+        if idx >= 0:
+            half = max(0, (limit - len(match_span)) // 2)
+            start = max(0, idx - half)
+            end = min(len(content), start + limit)
+            start = max(0, end - limit)
+            prefix = "... " if start > 0 else ""
+            suffix = " ..." if end < len(content) else ""
+            return f"{prefix}{content[start:end]}{suffix} [preview only; use --locator for full]"
+    return content[:limit] + " [preview only; use --locator for full]"
+
+
+def list_segments(workspace, doc_id, search=None, locator=None, limit=25, normalized=False):
     with connect(workspace) as conn:
         if locator:
             rows = conn.execute("SELECT locator,content FROM segments WHERE doc_id=? AND locator=?",
@@ -442,15 +467,27 @@ def list_segments(workspace, doc_id, search=None, locator=None, limit=25):
                                 (doc_id,)).fetchall()
         if not conn.execute("SELECT 1 FROM documents WHERE doc_id=?", (doc_id,)).fetchone():
             raise unknown_document_error(conn, doc_id)
-        result = [{"locator": r["locator"], "content": r["content"]} for r in rows]
-        if search:
-            result = [r for r in result if search in r["content"]]
+        matched = []
+        for r in rows:
+            content = r["content"]
+            span = None
+            if search:
+                if search in content:
+                    span = search
+                elif normalized:
+                    span = find_source_span(content, search)
+                    if span is None:
+                        continue
+                else:
+                    continue
+            matched.append((r["locator"], content, span))
         if not locator:
-            result = result[:limit]
-            for r in result:
-                if len(r["content"]) > 300:
-                    r["content"] = r["content"][:300] + " [preview only; use --locator for full]"
-        return result
+            matched = matched[:limit]
+            return [
+                {"locator": loc, "content": _preview_around(content, span)}
+                for loc, content, span in matched
+            ]
+        return [{"locator": loc, "content": content} for loc, content, _ in matched]
 
 
 def add_claim(workspace, question, statement, kind="fact", rival_of=None):
