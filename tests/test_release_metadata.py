@@ -14,8 +14,8 @@ spec.loader.exec_module(module)
 
 class ReleaseContractTests(unittest.TestCase):
     def test_version_matches_release_docs(self):
-        self.assertEqual(module.skill_version(), "2.3.2")
-        self.assertEqual(module.validate(), "2.3.2")
+        self.assertEqual(module.skill_version(), "2.4.0")
+        self.assertEqual(module.validate(), "2.4.0")
 
     def test_different_changelog_version_is_rejected(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -57,15 +57,16 @@ class ReleaseContractTests(unittest.TestCase):
                             module.skill_version(root)
 
     def test_packaging_version_matches_skill_version(self):
-        self.assertEqual(module.project_version(), "2.3.2")
+        self.assertEqual(module.project_version(), "2.4.0")
         self.assertEqual(module.project_version(), module.skill_version())
 
     def test_packaging_drift_is_rejected(self):
+        version = module.skill_version()
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             shutil.copytree(ROOT / "skills", root / "skills")
             for name in ("CHANGELOG.md", "README.md", "README.en.md",
-                         "docs/install-and-compatibility.md", "docs/releases/v2.3.2.md"):
+                         "docs/install-and-compatibility.md", f"docs/releases/v{version}.md"):
                 target = root / name
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_text((ROOT / name).read_text(encoding="utf-8"), encoding="utf-8")
@@ -91,8 +92,9 @@ class ReleaseContractTests(unittest.TestCase):
                 self.assertIn(required, source)
 
     def test_release_notes_are_complete(self):
-        notes = (ROOT / "docs/releases/v2.3.2.md").read_text(encoding="utf-8")
-        for term in ("v2.3.2", "mpa-skill.zip", "SHA256SUMS", "SQLite", "WorkBuddy"):
+        version = module.skill_version()
+        notes = (ROOT / f"docs/releases/v{version}.md").read_text(encoding="utf-8")
+        for term in (f"v{version}", "mpa-skill.zip", "SHA256SUMS", "SQLite", "WorkBuddy"):
             with self.subTest(term=term):
                 self.assertIn(term, notes)
 

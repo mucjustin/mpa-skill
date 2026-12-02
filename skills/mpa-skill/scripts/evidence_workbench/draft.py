@@ -20,31 +20,54 @@ CAUSAL = re.compile(
     r"导致|造成|引起|促使|使得|归因于|决定了|带来了|推动了|促进了|提升了|提高了|降低了|减少了|增加了|"
     r"由于|得益于|\bcaused?\b|\bled to\b|\bresult(?:ed|s)? in\b|\bdue to\b|\bdrives?\b",
     re.IGNORECASE)
+# Non-empirical transition / intent phrases that frequently cause false positives in Chinese drafts.
+NON_EMPIRICAL_CAUSAL = re.compile(
+    r"由于(?:篇幅|时间|条件|资料|数据|权限|研究范围|客观条件)|"
+    r"(?:旨在|试图|力图|希望|拟|用以|以期|以促进|以提升|以提高|为提升|为提高|为促进|能够提高|能够提升|有助于|有利于)"
+)
 # Wording stronger than an MPA case or survey design can usually carry.
 OVERCLAIM = re.compile(r"证明了|充分证明|必然|毫无疑问|彻底解决|根本解决|\bprove[sd]?\b|\bundoubtedly\b",
                        re.IGNORECASE)
+REFERENCE_HEADING = re.compile(
+    r"^(?:#{1,6}\s*)?(?:参考文献|引用文献|References|Bibliography)\s*$",
+    re.IGNORECASE,
+)
+MD_TABLE_SEP = re.compile(r"^\|?(?:\s*:?-{3,}:?\s*\|)+\s*$")
 
 
-def _draft_sentences(path: Path):
+def _draft_sentences(path: Path, include_references=False):
     if path.stat().st_size > MAX_BYTES:
         raise EvidenceError("Draft exceeds the 30 MiB limit.")
     _, segments = extract(path)
+    in_fence = False
     for locator, content in segments:
+        stripped = content.strip()
+        if stripped.startswith(("```", "~~~")):
+            in_fence = not in_fence
+            continue
+        if in_fence:
+            continue
+        if not include_references and REFERENCE_HEADING.match(stripped):
+            break
+        if not stripped or stripped.startswith("#") or MD_TABLE_SEP.match(stripped):
+            continue
         for piece in SENTENCE_END.split(content):
             sentence = piece.strip()
-            if sentence and not sentence.startswith("#"):
-                yield locator, sentence
+            if not sentence or sentence.startswith("#"):
+                continue
+            yield locator, sentence
 
 
 def _claim_state(conn):
     states = {}
-    for claim in conn.execute("SELECT claim_id, kind, statement FROM claims"):
+    for claim in conn.execute("SELECT claim_id, kind, statement, status FROM claims"):
         rows = conn.execute(
             "SELECT status, relation FROM evidence WHERE claim_id=? AND status != 'rejected'",
             (claim["claim_id"],)).fetchall()
         states[f"C{claim['claim_id']:04d}"] = {
             "kind": claim["kind"],
             "statement": claim["statement"],
+            "status": claim["status"],
             "evidence": len(rows),
             "verified": sum(r["status"] == "verified" for r in rows),
             "disputed": sum(r["status"] == "disputed" for r in rows),
@@ -53,7 +76,7 @@ def _claim_state(conn):
     return states
 
 
-def check_draft(workspace, draft_path):
+def check_draft(workspace, draft_path, include_references=False):
     path = Path(draft_path).expanduser().resolve(strict=True)
     with connect(workspace) as conn:
         states = _claim_state(conn)
@@ -65,10 +88,10 @@ def check_draft(workspace, draft_path):
             item["claim"] = claim
         issues.append(item)
 
-    for where, sentence in _draft_sentences(path):
+    for where, sentence in _draft_sentences(path, include_references=include_references):
         sentences += 1
         tags = CLAIM_TAG.findall(sentence)
-        causal_words = bool(CAUSAL.search(sentence))
+        causal_words = bool(CAUSAL.search(sentence)) and not bool(NON_EMPIRICAL_CAUSAL.search(sentence))
         if tags:
             tagged += 1
         elif causal_words:
@@ -81,6 +104,9 @@ def check_draft(workspace, draft_path):
             if state is None:
                 flag("error", "unknown_claim", where, sentence, cid)
                 continue
+            if state["status"] == "withdrawn":
+                flag("warning", "withdrawn_claim_cited", where, sentence, cid)
+                continue
             if state["evidence"] == 0:
                 flag("warning", "claim_without_evidence", where, sentence, cid)
             elif state["verified"] == 0:
@@ -91,10 +117,11 @@ def check_draft(workspace, draft_path):
                 flag("info", "counterevidence_exists", where, sentence, cid)
             if causal_words and state["kind"] != "causal":
                 flag("warning", "causal_wording_on_noncausal_claim", where, sentence, cid)
-    coverage = [{"claim": cid, "kind": s["kind"], "cited_in_draft": used.get(cid, 0),
+    coverage = [{"claim": cid, "kind": s["kind"], "status": s["status"],
+                 "cited_in_draft": used.get(cid, 0),
                  "evidence": s["evidence"], "verified": s["verified"]}
                 for cid, s in sorted(states.items())]
-    unused = [c["claim"] for c in coverage if not c["cited_in_draft"]]
+    unused = [c["claim"] for c in coverage if c["status"] == "active" and not c["cited_in_draft"]]
     return {
         "draft": path.name,
         "sentences": sentences,

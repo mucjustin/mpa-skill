@@ -18,8 +18,23 @@ import uuid
 import zipfile
 from contextlib import contextmanager
 from datetime import datetime, timezone
+from importlib.util import find_spec
 from pathlib import Path
 from xml.etree import ElementTree as ET
+
+PDF_BACKEND_SPECS = (
+    ("pymupdf", ("pymupdf", "fitz")),
+    ("pdfplumber", ("pdfplumber",)),
+    ("pypdf", ("pypdf",)),
+)
+
+
+def available_pdf_backends() -> list[str]:
+    """Return installed optional PDF text extraction backends in priority order."""
+    return [
+        label for label, mods in PDF_BACKEND_SPECS
+        if any(find_spec(mod) is not None for mod in mods)
+    ]
 
 STORE = ".mpa-evidence"
 DB_FILE = "registry.sqlite3"
@@ -29,7 +44,8 @@ FORMATS = {".txt", ".md", ".csv", ".docx", ".pdf"}
 STATUSES = {"unverified", "verified", "disputed", "rejected"}
 RELATIONS = {"supports", "challenges", "context"}
 KINDS = {"fact", "inference", "causal", "recommendation"}
-SCHEMA_VERSION = 2
+CLAIM_STATUSES = {"active", "withdrawn"}
+SCHEMA_VERSION = 3
 MAX_RANGE_SEGMENTS = 20
 SPINE_LINKS = ("problem", "stakeholders", "institutions", "theory", "evidence",
                "method", "analysis", "recommendation")
@@ -93,7 +109,9 @@ CREATE TABLE IF NOT EXISTS claims (
     statement TEXT NOT NULL,
     kind TEXT NOT NULL CHECK(kind IN ('fact','inference','causal','recommendation')),
     created_at TEXT NOT NULL,
-    rival_of INTEGER REFERENCES claims(claim_id)
+    rival_of INTEGER REFERENCES claims(claim_id),
+    status TEXT NOT NULL DEFAULT 'active' CHECK(status IN ('active','withdrawn')),
+    note TEXT NOT NULL DEFAULT ''
 );
 CREATE TABLE IF NOT EXISTS evidence (
     evidence_id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -132,11 +150,23 @@ CREATE TABLE IF NOT EXISTS tasks (
 
 def migrate(conn, version):
     """Upgrade an existing registry in place without rewriting recorded evidence."""
-    if version == 1:
+    if version < 2:
         conn.execute("ALTER TABLE claims ADD COLUMN rival_of INTEGER REFERENCES claims(claim_id)")
         conn.execute("ALTER TABLE evidence ADD COLUMN locator_end TEXT")
         conn.execute("ALTER TABLE evidence ADD COLUMN match_mode TEXT NOT NULL DEFAULT 'exact'")
         conn.executescript(SCHEMA_SQL)
+        conn.execute("PRAGMA user_version = 2")
+        conn.commit()
+        version = 2
+    if version < 3:
+        cols = {row["name"] for row in conn.execute("PRAGMA table_info(claims)")}
+        if "status" not in cols:
+            conn.execute(
+                "ALTER TABLE claims ADD COLUMN status TEXT NOT NULL DEFAULT 'active' "
+                "CHECK(status IN ('active','withdrawn'))"
+            )
+        if "note" not in cols:
+            conn.execute("ALTER TABLE claims ADD COLUMN note TEXT NOT NULL DEFAULT ''")
         conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
         conn.commit()
 
@@ -162,7 +192,7 @@ def connect(workspace: str | Path, *, create=False):
     conn.execute("PRAGMA foreign_keys = ON")
     try:
         version = conn.execute("PRAGMA user_version").fetchone()[0]
-        if version == 1:
+        if version in (1, 2):
             migrate(conn, version)
         elif version not in ((0, SCHEMA_VERSION) if create else (SCHEMA_VERSION,)):
             raise EvidenceError(f"Unsupported registry schema version: {version}")
@@ -222,6 +252,92 @@ def _docx_segments(path: Path):
         raise EvidenceError("Invalid DOCX or missing word/document.xml.") from exc
 
 
+def _extract_pdf_pymupdf(path: Path):
+    try:
+        import pymupdf as fitz  # type: ignore[import-not-found]
+    except ImportError:
+        import fitz  # type: ignore[import-not-found]
+    try:
+        doc = fitz.open(str(path))
+    except Exception as exc:
+        raise EvidenceError(f"PDF extraction failed: {type(exc).__name__}") from exc
+    try:
+        if getattr(doc, "needs_pass", False):
+            raise EvidenceError("Encrypted PDF not supported; use an authorized decrypted copy.")
+        if len(doc) > 1000:
+            raise EvidenceError("PDF exceeds the 1000-page limit.")
+        segments = []
+        for i, page in enumerate(doc, 1):
+            content = page.get_text("text") or ""
+            if len(content) > MAX_BYTES:
+                raise EvidenceError("Extracted PDF page exceeds the size limit.")
+            segments.append((f"p.{i}", content))
+        return "pymupdf-pages-v1", segments
+    except EvidenceError:
+        raise
+    except Exception as exc:
+        raise EvidenceError(f"PDF extraction failed: {type(exc).__name__}") from exc
+    finally:
+        doc.close()
+
+
+def _extract_pdf_pdfplumber(path: Path):
+    import pdfplumber  # type: ignore[import-not-found]
+    try:
+        with pdfplumber.open(str(path)) as pdf:
+            if len(pdf.pages) > 1000:
+                raise EvidenceError("PDF exceeds the 1000-page limit.")
+            segments = []
+            for i, page in enumerate(pdf.pages, 1):
+                content = page.extract_text() or ""
+                if len(content) > MAX_BYTES:
+                    raise EvidenceError("Extracted PDF page exceeds the size limit.")
+                segments.append((f"p.{i}", content))
+            return "pdfplumber-pages-v1", segments
+    except EvidenceError:
+        raise
+    except Exception as exc:
+        if "password" in str(exc).lower() or "encrypt" in type(exc).__name__.lower():
+            raise EvidenceError("Encrypted PDF not supported; use an authorized decrypted copy.") from exc
+        raise EvidenceError(f"PDF extraction failed: {type(exc).__name__}") from exc
+
+
+def _extract_pdf_pypdf(path: Path):
+    from pypdf import PdfReader  # type: ignore[import-not-found]
+    try:
+        reader = PdfReader(str(path), strict=True)
+        if reader.is_encrypted:
+            raise EvidenceError("Encrypted PDF not supported; use an authorized decrypted copy.")
+        if len(reader.pages) > 1000:
+            raise EvidenceError("PDF exceeds the 1000-page limit.")
+        segments = []
+        for i, page in enumerate(reader.pages, 1):
+            content = page.extract_text() or ""
+            if len(content) > MAX_BYTES:
+                raise EvidenceError("Extracted PDF page exceeds the size limit.")
+            segments.append((f"p.{i}", content))
+        return "pypdf-pages-v1", segments
+    except EvidenceError:
+        raise
+    except Exception as exc:
+        raise EvidenceError(f"PDF extraction failed: {type(exc).__name__}") from exc
+
+
+def _extract_pdf(path: Path):
+    backends = available_pdf_backends()
+    if not backends:
+        raise EvidenceError(
+            "PDF support requires an optional PDF library (pymupdf, pdfplumber, or pypdf), "
+            "e.g.: python -m pip install '.[pdf]'"
+        )
+    chosen = backends[0]
+    if chosen == "pymupdf":
+        return _extract_pdf_pymupdf(path)
+    if chosen == "pdfplumber":
+        return _extract_pdf_pdfplumber(path)
+    return _extract_pdf_pypdf(path)
+
+
 def extract(path: Path):
     """Return (extractor, [(stable_locator, literal_extracted_text), ...])."""
     ext = path.suffix.lower()
@@ -247,27 +363,7 @@ def extract(path: Path):
         segments = _docx_segments(path)
         extractor = "docx-body-notes-v2"
     else:
-        try:
-            from pypdf import PdfReader
-        except ImportError as exc:
-            raise EvidenceError("PDF support requires: python -m pip install '.[pdf]'") from exc
-        try:
-            reader = PdfReader(str(path), strict=True)
-            if reader.is_encrypted:
-                raise EvidenceError("Encrypted PDF not supported; use an authorized decrypted copy.")
-            if len(reader.pages) > 1000:
-                raise EvidenceError("PDF exceeds the 1000-page limit.")
-            segments = []
-            for i, page in enumerate(reader.pages, 1):
-                content = page.extract_text() or ""
-                if len(content) > MAX_BYTES:
-                    raise EvidenceError("Extracted PDF page exceeds the size limit.")
-                segments.append((f"p.{i}", content))
-        except EvidenceError:
-            raise
-        except Exception as exc:
-            raise EvidenceError(f"PDF extraction failed: {type(exc).__name__}") from exc
-        extractor = "pypdf-pages-v1"
+        extractor, segments = _extract_pdf(path)
     if len(segments) > MAX_SEGMENTS:
         raise EvidenceError(f"Source exceeds {MAX_SEGMENTS} segments.")
     if not any(text.strip() for _, text in segments):
@@ -370,6 +466,131 @@ def add_claim(workspace, question, statement, kind="fact", rival_of=None):
             "INSERT INTO claims(question,statement,kind,created_at,rival_of) VALUES (?,?,?,?,?)",
             (question.strip(), statement.strip(), kind, now(), rival))
         return f"C{cursor.lastrowid:04d}"
+
+
+def update_claim(workspace, claim_id, *, question=None, statement=None, kind=None,
+                 rival_of=None, clear_rival=False, status=None, note=None):
+    """Update a registered claim or mark it withdrawn without deleting audit history."""
+    if rival_of and clear_rival:
+        raise EvidenceError("Use either --rival-of or --clear-rival, not both.")
+    cid = parse_identifier(claim_id, "C")
+    with connect(workspace) as conn:
+        row = conn.execute("SELECT * FROM claims WHERE claim_id=?", (cid,)).fetchone()
+        if row is None:
+            raise EvidenceError(f"Unknown claim ID: {claim_id}")
+        new_question = row["question"] if question is None else question.strip()
+        new_statement = row["statement"] if statement is None else statement.strip()
+        new_kind = row["kind"] if kind is None else kind
+        new_status = row["status"] if status is None else status
+        new_note = row["note"] if note is None else note.strip()
+        if not new_question or not new_statement:
+            raise EvidenceError("Question and statement must be nonempty.")
+        if new_kind not in KINDS:
+            raise EvidenceError(f"Invalid kind: {new_kind}")
+        if new_status not in CLAIM_STATUSES:
+            raise EvidenceError(f"Invalid claim status: {new_status}")
+        if new_status == "withdrawn" and not new_note:
+            raise EvidenceError("Withdrawing a claim requires a non-empty --note explaining why.")
+        new_rival = row["rival_of"]
+        if clear_rival:
+            new_rival = None
+        elif rival_of is not None:
+            rival = parse_identifier(rival_of, "C")
+            if rival == cid:
+                raise EvidenceError("A claim cannot be a rival of itself.")
+            if not conn.execute("SELECT 1 FROM claims WHERE claim_id=?", (rival,)).fetchone():
+                raise EvidenceError("Unknown claim ID for --rival-of.")
+            new_rival = rival
+        conn.execute(
+            """UPDATE claims SET question=?, statement=?, kind=?, rival_of=?, status=?, note=?
+            WHERE claim_id=?""",
+            (new_question, new_statement, new_kind, new_rival, new_status, new_note, cid))
+        return {
+            "claim_id": f"C{cid:04d}",
+            "question": new_question,
+            "statement": new_statement,
+            "kind": new_kind,
+            "rival_of": f"C{new_rival:04d}" if new_rival else None,
+            "status": new_status,
+            "note": new_note,
+        }
+
+
+def list_registry(workspace, only="all", pending_only=False):
+    """Read-only summary of registered documents, claims and evidence."""
+    if only not in ("all", "documents", "claims", "evidence"):
+        raise EvidenceError("only must be one of: all, documents, claims, evidence.")
+    with connect(workspace) as conn:
+        result = {"read_only": True}
+        if only in ("all", "documents"):
+            seg_counts = {r["doc_id"]: r["total"] for r in conn.execute(
+                "SELECT doc_id, COUNT(*) total FROM segments GROUP BY doc_id"
+            )}
+            docs = []
+            for r in conn.execute("SELECT * FROM documents ORDER BY rowid"):
+                docs.append({
+                    "doc_id": r["doc_id"],
+                    "name": r["name"],
+                    "format": r["format"],
+                    "extractor": r["extractor"],
+                    "segments": seg_counts.get(r["doc_id"], 0),
+                    "imported_at": r["imported_at"],
+                })
+            result["documents"] = docs
+        if only in ("all", "claims"):
+            ev_stats = {}
+            for r in conn.execute(
+                "SELECT claim_id, status FROM evidence WHERE status != 'rejected'"
+            ):
+                bucket = ev_stats.setdefault(r["claim_id"], {"total": 0, "verified": 0, "pending": 0})
+                bucket["total"] += 1
+                if r["status"] == "verified":
+                    bucket["verified"] += 1
+                elif r["status"] == "unverified":
+                    bucket["pending"] += 1
+            claims = []
+            for r in conn.execute("SELECT * FROM claims ORDER BY claim_id"):
+                stat = ev_stats.get(r["claim_id"], {"total": 0, "verified": 0, "pending": 0})
+                if pending_only and (r["status"] != "active" or (stat["total"] > 0 and stat["pending"] == 0)):
+                    continue
+                claims.append({
+                    "claim_id": f"C{r['claim_id']:04d}",
+                    "kind": r["kind"],
+                    "status": r["status"],
+                    "rival_of": f"C{r['rival_of']:04d}" if r["rival_of"] else None,
+                    "question": r["question"],
+                    "statement": r["statement"],
+                    "note": r["note"],
+                    "evidence_count": stat["total"],
+                    "verified_count": stat["verified"],
+                    "pending_count": stat["pending"],
+                })
+            result["claims"] = claims
+        if only in ("all", "evidence"):
+            sql = """SELECT e.*, d.name AS doc_name, c.status AS claim_status
+                     FROM evidence e
+                     JOIN documents d ON d.doc_id = e.doc_id
+                     JOIN claims c ON c.claim_id = e.claim_id
+                     ORDER BY e.evidence_id"""
+            evidence = []
+            for r in conn.execute(sql):
+                if pending_only and (r["status"] != "unverified" or r["claim_status"] != "active"):
+                    continue
+                evidence.append({
+                    "evidence_id": f"E{r['evidence_id']:04d}",
+                    "claim_id": f"C{r['claim_id']:04d}",
+                    "claim_status": r["claim_status"],
+                    "doc_id": r["doc_id"],
+                    "doc_name": r["doc_name"],
+                    "locator": format_locator(r["locator"], r["locator_end"]),
+                    "relation": r["relation"],
+                    "match_mode": r["match_mode"],
+                    "status": r["status"],
+                    "reviewer": r["reviewer"],
+                    "note": r["note"],
+                })
+            result["evidence"] = evidence
+        return result
 
 
 def parse_identifier(identifier, prefix):
@@ -593,21 +814,23 @@ def audit(workspace, strict=False):
         docs = conn.execute("SELECT * FROM documents ORDER BY doc_id").fetchall()
         claims = conn.execute("SELECT * FROM claims ORDER BY claim_id").fetchall()
         evidence = conn.execute("SELECT * FROM evidence ORDER BY evidence_id").fetchall()
+        claim_status = {c["claim_id"]: c["status"] for c in claims}
         for doc in docs:
             if not document_integrity(workspace, doc):
                 issues.append({"severity": "error", "code": "source_hash_mismatch",
                                "item": doc["doc_id"]})
         for item in evidence:
             eid = f"E{item['evidence_id']:04d}"
+            active_claim = claim_status.get(item["claim_id"], "active") == "active"
             if not _evidence_matches(conn, item):
                 issues.append({"severity": "error", "code": "quote_locator_mismatch", "item": eid})
-            if item["status"] == "unverified":
+            if item["status"] == "unverified" and active_claim:
                 issues.append({"severity": "warning", "code": "pending_manual_review", "item": eid})
-            if item["status"] == "disputed":
+            if item["status"] == "disputed" and active_claim:
                 issues.append({"severity": "warning", "code": "disputed_evidence", "item": eid})
             if item["status"] in ("verified", "disputed", "rejected") and not item["reviewer"]:
                 issues.append({"severity": "error", "code": "missing_reviewer", "item": eid})
-            if item["match_mode"] == "normalized" and item["status"] == "unverified":
+            if item["match_mode"] == "normalized" and item["status"] == "unverified" and active_claim:
                 issues.append({"severity": "info", "code": "normalized_match_check_context",
                                "item": eid})
         evidence_counts = {row["claim_id"]: row["total"] for row in conn.execute(
@@ -615,16 +838,18 @@ def audit(workspace, strict=False):
         )}
         rivals = {}
         for claim in claims:
-            if claim["rival_of"]:
+            if claim["status"] == "active" and claim["rival_of"]:
                 rivals.setdefault(claim["rival_of"], []).append(claim["claim_id"])
         for claim in claims:
+            if claim["status"] != "active":
+                continue
             cid = claim["claim_id"]
             label = f"C{cid:04d}"
             if not evidence_counts.get(cid, 0):
                 code = "rival_untested" if claim["rival_of"] else "claim_without_evidence"
                 issues.append({"severity": "warning", "code": code, "item": label})
             if claim["kind"] == "causal":
-                issues.append({"severity": "warning", "code": "causal_design_requires_review",
+                issues.append({"severity": "info", "code": "causal_design_requires_review",
                                "item": label})
                 if not claim["rival_of"] and not rivals.get(cid):
                     issues.append({"severity": "warning", "code": "no_rival_explanation",
@@ -677,7 +902,8 @@ def export_registry(workspace, fmt="md", include_quotes=False, redactor=None):
                 "Automatic patterns are a safety net, not a guarantee; review before sharing.", ""]
     out += ["| Claim | Question | Statement | Type | Rival of |", "|---|---|---|---|---|"]
     for c in claims:
-        out.append(f"| C{c['claim_id']:04d} | {cell(c['question'])} | {cell(c['statement'])} | "
+        stmt = f"[withdrawn] {c['statement']}" if c.get("status") == "withdrawn" else c["statement"]
+        out.append(f"| C{c['claim_id']:04d} | {cell(c['question'])} | {cell(stmt)} | "
                    f"{c['kind']} | {c['rival_of'] or ''} |")
     out += ["", "| Evidence | Claim | Source | Locator | Relation | Match | Review status |",
             "|---|---|---|---|---|---|---|"]

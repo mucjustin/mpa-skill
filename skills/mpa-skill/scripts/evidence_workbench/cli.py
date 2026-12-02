@@ -4,14 +4,14 @@ import json
 import os
 import sys
 import tempfile
-from importlib.util import find_spec
 from pathlib import Path
 
-from .core import (SPINE_LINKS, EvidenceError, add_claim, add_evidence, audit,
-                   export_registry, import_document, initialize, list_segments, progress,
-                   review_evidence)
+from .core import (CLAIM_STATUSES, KINDS, SPINE_LINKS, EvidenceError, add_claim, add_evidence,
+                   audit, available_pdf_backends, export_registry, import_document, initialize,
+                   list_registry, list_segments, progress, review_evidence, update_claim)
 from .draft import check_draft
-from .redact import Redactor
+from .redact import TERMS_TEMPLATE, Redactor, redact_docx
+from .review_sheet import apply_review_sheet, generate_review_sheet
 from .workspace import initialize_workspace, inspect_environment
 
 
@@ -64,13 +64,30 @@ def parser():
     s.add_argument("--locator")
     s.add_argument("--limit", type=int, default=25)
 
+    s = sub.add_parser("list", help="Read-only inventory of documents, claims and evidence")
+    s.add_argument("workspace")
+    s.add_argument("--only", choices=["all", "documents", "claims", "evidence"], default="all")
+    s.add_argument("--pending", action="store_true",
+                   help="Show only unreviewed evidence or active claims still needing evidence/review")
+
     s = sub.add_parser("claim", help="Register a research claim or hypothesis")
     s.add_argument("workspace")
     s.add_argument("--question", required=True)
     s.add_argument("--statement", required=True)
-    s.add_argument("--kind", choices=["fact", "inference", "causal", "recommendation"],
-                   default="fact")
+    s.add_argument("--kind", choices=sorted(KINDS), default="fact")
     s.add_argument("--rival-of", help="Register this claim as a rival explanation of C####")
+
+    s = sub.add_parser("claim-update", help="Update a claim or mark it withdrawn with a note")
+    s.add_argument("workspace")
+    s.add_argument("claim")
+    s.add_argument("--question")
+    s.add_argument("--statement")
+    s.add_argument("--kind", choices=sorted(KINDS))
+    r_group = s.add_mutually_exclusive_group()
+    r_group.add_argument("--rival-of", help="Link this claim as a rival explanation of C####")
+    r_group.add_argument("--clear-rival", action="store_true", help="Remove rival link")
+    s.add_argument("--status", choices=sorted(CLAIM_STATUSES))
+    s.add_argument("--note", help="Audit note (required when withdrawing a claim)")
 
     s = sub.add_parser("cite", help="Link an exact source quote to a claim")
     s.add_argument("workspace")
@@ -94,6 +111,19 @@ def parser():
     s.add_argument("--reviewer", required=True)
     s.add_argument("--note", default="")
 
+    s = sub.add_parser("review-sheet", help="Generate a Markdown review sheet for human verification")
+    s.add_argument("workspace")
+    s.add_argument("--output", required=True)
+    s.add_argument("--all", action="store_true", help="Include already reviewed evidence items")
+    s.add_argument("--context", type=int, default=1, help="Adjacent segments before/after target (0..5)")
+    s.add_argument("--overwrite", action="store_true")
+
+    s = sub.add_parser("review-apply", help="Apply researcher decisions from a completed review sheet")
+    s.add_argument("workspace")
+    s.add_argument("sheet", help="Completed Markdown review sheet")
+    s.add_argument("--reviewer", required=True)
+    s.add_argument("--dry-run", action="store_true", help="Preview updates without writing to registry")
+
     s = sub.add_parser("audit", help="Check source integrity and unresolved gaps")
     s.add_argument("workspace")
     s.add_argument("--json", action="store_true")
@@ -112,6 +142,8 @@ def parser():
     s = sub.add_parser("check-draft", help="Check a draft's [C####] tags against the registry")
     s.add_argument("workspace")
     s.add_argument("draft", help="Draft file (.md, .txt or .docx)")
+    s.add_argument("--include-references", action="store_true",
+                   help="Also scan lines after a References / 参考文献 heading")
 
     s = sub.add_parser("progress", help="Show or update MPA Research Spine progress and tasks")
     s.add_argument("workspace")
@@ -123,9 +155,10 @@ def parser():
     s.add_argument("--done", help="Close task T####")
     s.add_argument("--next", dest="next_task", help="Mark open task T#### as the next step")
 
-    s = sub.add_parser("redact", help="Write a de-identified copy of a UTF-8 text file")
-    s.add_argument("file")
-    s.add_argument("--output", required=True)
+    s = sub.add_parser("redact", help="Write a de-identified copy of a UTF-8 text or DOCX file")
+    s.add_argument("file", nargs="?", help="Source .txt, .md, .csv or .docx file")
+    s.add_argument("--output", help="Destination path for redacted copy")
+    s.add_argument("--init-terms", help="Write a starter local redaction terms template to this path")
     s.add_argument("--overwrite", action="store_true")
     add_redaction_options(s, required=True)
 
@@ -187,12 +220,15 @@ def main(argv=None):
                     Path(args.workspace).expanduser().resolve() /
                     ".mpa-evidence" / "registry.sqlite3"
                 )
+            pdf_backends = available_pdf_backends()
             result = {
                 **python_status(),
                 "sqlite_available": True,
                 "bundled_scripts": str(root),
                 "text_formats": [".txt", ".md", ".csv", ".docx"],
-                "pdf_text_available": find_spec("pypdf") is not None,
+                "pdf_text_available": bool(pdf_backends),
+                "pdf_backends": pdf_backends,
+                "pdf_preferred_backend": pdf_backends[0] if pdf_backends else None,
                 "pdf_requires_optional_dependency": True,
                 "workspace_initialized": (
                     workspace_db.is_file() if workspace_db is not None else None
@@ -208,9 +244,18 @@ def main(argv=None):
                 raise EvidenceError("--limit must be 1..1000.")
             result = list_segments(args.workspace, args.document,
                                    args.search, args.locator, args.limit)
+        elif args.command == "list":
+            result = list_registry(args.workspace, only=args.only, pending_only=args.pending)
         elif args.command == "claim":
             result = {"claim_id": add_claim(args.workspace, args.question,
                                             args.statement, args.kind, args.rival_of)}
+        elif args.command == "claim-update":
+            result = update_claim(
+                args.workspace, args.claim,
+                question=args.question, statement=args.statement, kind=args.kind,
+                rival_of=args.rival_of, clear_rival=args.clear_rival,
+                status=args.status, note=args.note,
+            )
         elif args.command == "cite":
             quote = args.quote if args.quote is not None else Path(args.quote_file).read_text(encoding="utf-8-sig")
             evidence_id = add_evidence(args.workspace, args.claim, args.document, args.locator,
@@ -219,6 +264,17 @@ def main(argv=None):
         elif args.command == "review":
             result = {"evidence_id": review_evidence(args.workspace, args.evidence, args.status,
                                                      args.reviewer, args.note), "status": args.status}
+        elif args.command == "review-sheet":
+            payload, count = generate_review_sheet(
+                args.workspace, include_all=args.all, context_segments=args.context
+            )
+            out = write_atomic(args.output, payload, args.overwrite)
+            result = {"sheet": str(out), "items": count, "include_all": args.all,
+                      "note": "Fill Decision fields manually after checking originals; models must not mark verified."}
+        elif args.command == "review-apply":
+            result = apply_review_sheet(
+                args.workspace, args.sheet, args.reviewer, dry_run=args.dry_run
+            )
         elif args.command == "audit":
             result = audit(args.workspace, strict=args.strict)
         elif args.command == "export":
@@ -229,20 +285,32 @@ def main(argv=None):
                       "quotes_included": args.include_quotes,
                       "redaction": redactor.summary() if redactor else None}
         elif args.command == "check-draft":
-            result = check_draft(args.workspace, args.draft)
+            result = check_draft(args.workspace, args.draft,
+                                 include_references=args.include_references)
         elif args.command == "progress":
             result = progress(args.workspace, args.set, args.note, args.todo, args.done,
                               args.next_task)
         elif args.command == "redact":
-            source = Path(args.file).expanduser()
-            if source.suffix.lower() not in (".txt", ".md", ".csv"):
-                raise EvidenceError("redact accepts UTF-8 .txt, .md or .csv files.")
-            redactor = build_redactor(args)
-            out = write_atomic(args.output,
-                               redactor.text(source.read_text(encoding="utf-8-sig")),
-                               args.overwrite)
-            result = {"redacted": str(out), **redactor.summary(),
-                      "note": "Review the output before sharing; patterns are not exhaustive."}
+            if args.init_terms:
+                out = write_atomic(args.init_terms, TERMS_TEMPLATE, args.overwrite)
+                result = {"terms_template": str(out),
+                          "note": "Keep this terms file private and outside public repositories."}
+            else:
+                if not args.file or not args.output:
+                    raise EvidenceError("redact requires FILE and --output (or use --init-terms PATH).")
+                source = Path(args.file).expanduser()
+                ext = source.suffix.lower()
+                if ext not in (".txt", ".md", ".csv", ".docx"):
+                    raise EvidenceError("redact accepts UTF-8 .txt, .md, .csv or .docx files.")
+                redactor = build_redactor(args)
+                if ext == ".docx":
+                    out = redact_docx(source, args.output, redactor, args.overwrite)
+                else:
+                    out = write_atomic(args.output,
+                                       redactor.text(source.read_text(encoding="utf-8-sig")),
+                                       args.overwrite)
+                result = {"redacted": str(out), **redactor.summary(),
+                          "note": "Review the output before sharing; patterns are not exhaustive."}
         elif args.command == "workspace-init":
             result = initialize_workspace(args.workspace_root, args.config, args.zotero,
                                           args.dry_run)

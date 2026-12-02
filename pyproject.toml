@@ -4,13 +4,14 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "mpa-evidence-workbench"
-version = "2.3.2"
+version = "2.4.0"
 description = "Offline evidence workbench bundled with the MPA Research Agent Skill"
 requires-python = ">=3.10"
 dependencies = []
 
 [project.optional-dependencies]
 pdf = ["pypdf>=5,<8"]
+pdf-cjk = ["pymupdf>=1.24"]
 
 [project.scripts]
 mpa-evidence = "evidence_workbench.cli:main"

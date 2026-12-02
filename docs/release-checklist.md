@@ -27,6 +27,7 @@
 | `docs/releases/vX.Y.Z.md` | 新建文件，正文必须出现字面量 `vX.Y.Z` |
 | `README.md`、`README.en.md` | 正文必须出现字面量 `vX.Y.Z`（当前是 `**当前版本：vX.Y.Z。**` 那一行） |
 | `docs/install-and-compatibility.md` | 正文必须出现字面量 `vX.Y.Z`（首段版本号 + 安装表行） |
+| `tests/test_release_metadata.py` | 同步预期版本号断言（`skill_version()` / `project_version()`） |
 
 漏一处就会得到 `Version drift in <path>` 或 `CHANGELOG must contain exactly one dated [X.Y.Z] section`。这六处是同一件事的六种投影，不存在「只改其中一处」的合法情形。
 

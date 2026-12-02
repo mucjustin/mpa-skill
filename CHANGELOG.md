@@ -20,9 +20,30 @@
 
 ## [Unreleased]
 
+## [2.4.0] - 2026-12-01
+
 ### Added
 
+- 新增 `list` 只读盘点命令（支持 `--only documents|claims|evidence` 与 `--pending`），无需导出即可查看已登记资料、论断与待复核证据。
+- 新增 `claim-update` 命令与 Schema v3 自动迁移：支持修订论断表述/类型/竞争解释，或附理由软撤回（`--status withdrawn --note`），保留审计痕迹。
+- 新增 `review-sheet` 与 `review-apply`（支持 `--dry-run`）：将待复核证据连同前后上下文导出为 Markdown 人工核对单，由研究者离线核对后批量回灌，依旧严禁模型代签 `verified`。
+- `redact` 新增 `.docx` 脱敏（支持跨 `<w:r>` 拆分词命中并保留原文档结构）与 `--init-terms` 术语表模板生成；自动脱敏模式补充统一社会信用代码与银行卡号。
+- PDF 文本提取新增多后端优先级：`pymupdf` → `pdfplumber` → `pypdf`（均保持可选、不静默安装），`doctor` 新增 `pdf_backends` 与 `pdf_preferred_backend` 字段；`pyproject.toml` 新增 `[pdf-cjk]` 可选依赖组。
+- 新增可一键复现的端到端示范目录 `docs/examples/demo-run/`（纯合成基层治理材料 + `run_demo.py`）。
 - 新增[发布前检查清单](docs/release-checklist.md)：六处版本轴的对齐要求、本地三道预检、打包内容自检、`publish-release` 的三条分支、发布后核验命令、发错版本的处理方式，以及 `check_release.py` 全部报错的对照表。
+
+### Changed
+
+- `check-draft` 降噪：默认跳过 Markdown 代码块、表格分隔行、`参考文献/References` 章节（可用 `--include-references` 开启）以及「由于篇幅/旨在/试图」等非实证过渡套话，并检查是否引用了已撤回论断（`withdrawn_claim_cited`）。
+
+### Fixed
+
+- 修复 `audit --strict` 门禁死结：将常驻提示 `causal_design_requires_review` 的严重级别调整为 `info`，使完成竞争解释与人工复核的因果论断库能够干净通过 `--strict` 门禁。
+- 修复 `Redactor.text()` 顺序链式替换可能把前一条替代词被后续规则二次误伤的问题，改为最长词优先的单次正则扫描替换。
+
+### Validation
+
+- 本地全量单元测试（81 例，新增 `tests/test_v24_improvements.py` 12 例）、`tools/check_release.py`、`tools/package_skill.py` 与 `docs/examples/demo-run/run_demo.py` 全部通过，并在独立 Python 3.12 环境实测 `pymupdf` 抽取中文 PDF。测试通过不等于研究质量已被证明。
 
 ## [2.3.2] - 2026-11-20
 

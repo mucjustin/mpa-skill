@@ -144,14 +144,16 @@ python3 "$SKILL_ROOT/scripts/mpa_evidence.py" progress "$HOME/MPA-Research" --do
 | `init` | 建立私有工作区 | 是（仅首次） |
 | `ingest` | 快照并索引来源 | 是 |
 | `segments` | 查原文定位 | 否 |
-| `claim` | 登记论断/假设/竞争解释 | 是 |
+| `list` | 只读查看已登记文档/论断/证据（支持 `--pending`） | 否 |
+| `claim` / `claim-update` | 登记或修订/软撤回论断与竞争解释 | 是 |
 | `cite` | 逐字引文绑定论断 | 是 |
-| `review` | 记录人工复核决定 | 是（人工授权后） |
+| `review` | 记录单条人工复核决定 | 是（人工授权后） |
+| `review-sheet` / `review-apply` | 导出带上下文的人工复核单 / 回灌研究者填写结果 | 是（人工填写后） |
 | `audit` | 完整性与未决问题检查（`--strict` 可做门禁） | 否 |
 | `export` | 导出证据矩阵（md/json） | 是（写到指定路径） |
-| `check-draft` | 检查初稿 `[C0001]` 标注覆盖 | 否 |
+| `check-draft` | 检查初稿 `[C0001]` 标注覆盖（默认跳过代码块与参考文献节） | 否 |
 | `progress` | 研究主线状态与待办 | 是 |
-| `redact` | 生成脱敏副本 | 是（写到指定路径） |
+| `redact` | 生成脱敏副本（支持 `.txt/.md/.csv/.docx` 与 `--init-terms`） | 是（写到指定路径） |
 | `workspace-init` / `env-check` | 建目录与配置 / 只读检查 | 是 / 否 |
 
 完整参数：`python3 "$SKILL_ROOT/scripts/mpa_evidence.py" --help`。设计说明见 [本地证据工作台](evidence-workbench.md)，安装与兼容性见 [安装指南](install-and-compatibility.md)。
