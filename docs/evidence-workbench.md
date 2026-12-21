@@ -13,7 +13,8 @@
 - audit 识别源文件损坏、引文不符、缺少证据、未复核或争议证据，并在 `info` 保留因果设计审查提示；因果论断没有登记竞争性解释（`claim --rival-of`）或竞争性解释没有证据时会报 `warning`。默认 `ok` 只反映完整性错误；加上 `--strict` 后未决警告（未复核、无证据、无竞争解释）也令 `ok` 为假、退出码 2，便于脚本或 agent 做门禁。`counts` 分别给出 error/warning/info 数量。
 - 命令失败时会给出可执行的下一步，而不是只说「找不到」：文档 ID 错误时列出已登记文档，引文错位时指出它所在的实际定位，引文近似时给出最长逐字片段与多余字符。匹配规则本身不会被放宽。
 - `list` 只读盘点已登记文档/论断/证据；`claim-update` 修订或附理由软撤回论断；`check-draft` 读取初稿中的 `[C0001]` 标注，默认跳过代码块与参考文献节，报告论断—证据覆盖、未标注的实证因果措辞和过度断言；`progress` 保存研究主线状态与待办；`redact`（支持 `.txt/.md/.csv/.docx` 与 `--init-terms`）与 `export --redact-terms` 在本地脱敏。
-- **暂不支持** OCR、加密 PDF、DOCX 真实页码、Excel 工作簿、音视频、来源真实性鉴定、自动因果推断、用户权限验证、云同步和文件加密。
+- **扫描件 PDF（可选离线 OCR）**：安装 `python -m pip install '.[ocr]'`（PyMuPDF + RapidOCR + ONNX Runtime，模型随 RapidOCR 安装包附带，运行时不联网、不下载模型）后，`ingest <ws> <file.pdf> --ocr` 只对文字层不足 40 字符的页做 OCR；已导入的文档用 `ocr <ws> <D-ID>` 补录，已挂证据的页不会被改动。可用 `--ocr-max-pages`（默认 100）与 `--ocr-dpi`（默认 200，范围 100–400）控制。OCR 页沿用 `p.N` 定位，来源记录在 `ocr_segments` 表（Schema v4）；`segments`、`list`、`export` 标出 `ocr`，`cite` 返回 `ocr_derived`，复核单标【OCR 文本】，`audit` 给出 `info` 级 `ocr_derived_evidence`。OCR 文字是机器识别结果，必须对照原件页面图像核对，匹配成功不等于核验。
+- **暂不支持** 加密 PDF、DOCX 真实页码、Excel 工作簿、音视频、来源真实性鉴定、自动因果推断、用户权限验证、云同步和文件加密。
 - PDF 定位指物理页序号，可能不同于印刷页码；复杂表格、图片、布局会影响提取。DOCX 仅定位正文段落，文档修订后应使用新的版本 ID。
 
 ## 安装与分发

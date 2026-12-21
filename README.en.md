@@ -214,19 +214,20 @@ doctor ─▶ init ─▶ ingest ─▶ segments ─▶ claim (+rival) ─▶ ci
 
 ### Highlights
 
-- **Multi-format deterministic locators**: built-in `.txt/.md` (`L1`), `.csv` (`row.1`), and `.docx` (`para.1` + footnotes `fn.1` + endnotes `en.1`); optional PDF extraction automatically prioritizes installed `pymupdf → pdfplumber → pypdf` (`p.1`) and reports `low_text_pages` for likely scanned appendices or cover pages.
+- **Multi-format deterministic locators**: built-in `.txt/.md` (`L1`), `.csv` (`row.1`), and `.docx` (`para.1` + footnotes `fn.1` + endnotes `en.1`); optional PDF extraction automatically prioritizes installed `pymupdf → pdfplumber → pypdf` (`p.1`) and reports `low_text_pages` for likely scanned appendices or cover pages; with the optional `[ocr]` extra, `ingest --ocr` or the `ocr` command recognizes those pages offline and labels the OCR text in review sheets, exports and audits.
 - **Strict yet recoverable quotation matching**: supports cross-line/cross-page ranges (`L3-L5`, `p.50-p.51`), opt-in `--normalized` matching for PDF line breaks (storing the verbatim source span), `segments --search --normalized` with centered previews, and actionable mismatch hints.
 - **Human review sheet loop**: `review-sheet` exports pending items with centered local context into a Markdown checklist; after offline human inspection, `review-apply` validates atomically (`--dry-run` supported) and enforces underlying SHA-256 and verbatim checks.
 - **Full registry lifecycle**: `list [--pending]` read-only inventory, `claim-update` edits and audited soft withdrawals (`--status withdrawn --note`), and `audit --strict` scripted exit-2 gating (informational `causal_design_requires_review` stays visible without blocking verified rival-complete registries).
 
 <details>
-<summary><strong>View all 16 CLI commands</strong></summary>
+<summary><strong>View all 17 CLI commands</strong></summary>
 
 | Command | Purpose | Writes |
 |---|---|---|
-| `doctor` | Read-only check of Python, SQLite, optional PDF backends, and workspace | No |
-| `init <ws>` | Initialize private `.mpa-evidence/` registry (SQLite Schema v3 auto-migration) | First time |
-| `ingest <ws> <file>` | Snapshot original (SHA-256 `D-…`) and index locators; reports PDF `low_text_pages` | Yes |
+| `doctor` | Read-only check of Python, SQLite, optional PDF backends, offline OCR, and workspace | No |
+| `init <ws>` | Initialize private `.mpa-evidence/` registry (SQLite Schema v4 auto-migration) | First time |
+| `ingest <ws> <file>` | Snapshot original (SHA-256 `D-…`) and index locators; reports PDF `low_text_pages`; `--ocr` runs offline OCR on them | Yes |
+| `ocr <ws> <doc>` | Fill low-text pages of an imported PDF with offline OCR (pages with evidence are skipped); OCR text stays labelled | Yes |
 | `segments <ws> <doc>` | `--search [--normalized]` centered preview; `--locator` untruncated full text | No |
 | `list <ws>` | Read-only inventory of documents, claims, and evidence (`--only` / `--pending`) | No |
 | `claim <ws>` | Register `fact / inference / causal / recommendation` claims and `--rival-of` rivals | Yes |

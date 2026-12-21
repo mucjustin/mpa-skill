@@ -216,19 +216,20 @@ doctor ─▶ init ─▶ ingest ─▶ segments ─▶ claim (+rival) ─▶ ci
 
 ### 关键特性
 
-- **多格式确定性定位**：开箱支持 `.txt/.md`（`L1`）、`.csv`（`row.1`）、`.docx`（正文 `para.1` + 脚注 `fn.1` + 尾注 `en.1`）；PDF 按 `pymupdf → pdfplumber → pypdf` 优先级自动选用已安装的可选依赖（`p.1`），并在导入时自动预警疑似扫描页/纯图页（`low_text_pages`）。
+- **多格式确定性定位**：开箱支持 `.txt/.md`（`L1`）、`.csv`（`row.1`）、`.docx`（正文 `para.1` + 脚注 `fn.1` + 尾注 `en.1`）；PDF 按 `pymupdf → pdfplumber → pypdf` 优先级自动选用已安装的可选依赖（`p.1`），并在导入时自动预警疑似扫描页/纯图页（`low_text_pages`）；安装可选 `[ocr]` 依赖后可用 `ingest --ocr` 或 `ocr` 命令对这些页做离线 OCR，OCR 文本在复核单、导出和审计中均单独标注。
 - **严苛但可恢复的引文校验**：支持跨段/跨页范围（`L3-L5`、`p.50-p.51`）与针对中文 PDF 断行的显式 `--normalized`（入库仍保存原文逐字片段）；`cite` 失败时明确告诉你引文在哪一段或多了哪几个字符，绝不放松匹配规则。
 - **人工复核单闭环（批量但不失底线）**：`review-sheet` 将待复核条目连同引文前后局部上下文导出为 Markdown 核对单；研究者离线核对填写后通过 `review-apply --dry-run` 预览并批量回灌，复用底层 SHA-256 与逐字校验。
 - **完整生命周期管理**：`list [--pending]` 只读盘点、`claim-update` 修订或附理由软撤回（`withdrawn` 保留审计痕迹）、`audit --strict` 作为自动化交付门禁（已完成竞争解释与人工复核的因果论断库可干净通过）。
 
 <details>
-<summary><strong>展开查看全部 16 条 CLI 命令速查</strong></summary>
+<summary><strong>展开查看全部 17 条 CLI 命令速查</strong></summary>
 
 | 命令 | 作用 | 是否写入 |
 |---|---|---|
-| `doctor` | 只读检查 Python 版本、SQLite、可选 PDF 后端与工作区状态 | 否 |
-| `init <ws>` | 初始化私有 `.mpa-evidence/` 工作区（SQLite Schema v3 自动迁移） | 是（仅首次） |
-| `ingest <ws> <file>` | 复制原件、算 SHA-256 派生 `D-…` 并建定位索引；PDF 提示 `low_text_pages` | 是 |
+| `doctor` | 只读检查 Python 版本、SQLite、可选 PDF 后端、离线 OCR 与工作区状态 | 否 |
+| `init <ws>` | 初始化私有 `.mpa-evidence/` 工作区（SQLite Schema v4 自动迁移） | 是（仅首次） |
+| `ingest <ws> <file>` | 复制原件、算 SHA-256 派生 `D-…` 并建定位索引；PDF 提示 `low_text_pages`，加 `--ocr` 对低文本页离线 OCR | 是 |
+| `ocr <ws> <doc>` | 为已导入 PDF 的低文本页补离线 OCR（跳过已挂证据的页），OCR 文本全程标注来源 | 是 |
 | `segments <ws> <doc>` | `--search [--normalized]` 居中预览搜索；`--locator` 查看未截断全文 | 否 |
 | `list <ws>` | 只读盘点已登记文档、论断与证据（支持 `--only` / `--pending`） | 否 |
 | `claim <ws>` | 登记 `fact / inference / causal / recommendation` 论断及 `--rival-of` 竞争解释 | 是 |

@@ -22,6 +22,8 @@ from importlib.util import find_spec
 from pathlib import Path
 from xml.etree import ElementTree as ET
 
+from . import ocr as ocr_mod
+
 PDF_BACKEND_SPECS = (
     ("pymupdf", ("pymupdf", "fitz")),
     ("pdfplumber", ("pdfplumber",)),
@@ -45,7 +47,7 @@ STATUSES = {"unverified", "verified", "disputed", "rejected"}
 RELATIONS = {"supports", "challenges", "context"}
 KINDS = {"fact", "inference", "causal", "recommendation"}
 CLAIM_STATUSES = {"active", "withdrawn"}
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 MAX_RANGE_SEGMENTS = 20
 SPINE_LINKS = ("problem", "stakeholders", "institutions", "theory", "evidence",
                "method", "analysis", "recommendation")
@@ -131,6 +133,18 @@ CREATE TABLE IF NOT EXISTS evidence (
     FOREIGN KEY(doc_id, locator) REFERENCES segments(doc_id, locator),
     UNIQUE(claim_id, doc_id, locator, quote, relation)
 );
+CREATE TABLE IF NOT EXISTS ocr_segments (
+    doc_id TEXT NOT NULL,
+    locator TEXT NOT NULL,
+    engine TEXT NOT NULL,
+    engine_version TEXT NOT NULL,
+    models TEXT NOT NULL,
+    dpi INTEGER NOT NULL,
+    mean_score REAL,
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (doc_id, locator),
+    FOREIGN KEY(doc_id, locator) REFERENCES segments(doc_id, locator)
+);
 CREATE TABLE IF NOT EXISTS spine_progress (
     link TEXT PRIMARY KEY,
     status TEXT NOT NULL,
@@ -167,6 +181,12 @@ def migrate(conn, version):
             )
         if "note" not in cols:
             conn.execute("ALTER TABLE claims ADD COLUMN note TEXT NOT NULL DEFAULT ''")
+        conn.execute("PRAGMA user_version = 3")
+        conn.commit()
+        version = 3
+    if version < 4:
+        # v4 only adds the ocr_segments provenance table; existing rows are untouched.
+        conn.executescript(SCHEMA_SQL)
         conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
         conn.commit()
 
@@ -192,7 +212,7 @@ def connect(workspace: str | Path, *, create=False):
     conn.execute("PRAGMA foreign_keys = ON")
     try:
         version = conn.execute("PRAGMA user_version").fetchone()[0]
-        if version in (1, 2):
+        if version in (1, 2, 3):
             migrate(conn, version)
         elif version not in ((0, SCHEMA_VERSION) if create else (SCHEMA_VERSION,)):
             raise EvidenceError(f"Unsupported registry schema version: {version}")
@@ -338,8 +358,15 @@ def _extract_pdf(path: Path):
     return _extract_pdf_pypdf(path)
 
 
-def extract(path: Path):
-    """Return (extractor, [(stable_locator, literal_extracted_text), ...])."""
+SCANNED_PDF_HINT = ("Source has no extractable text; for scanned PDFs re-run ingest with --ocr "
+                    "(optional offline OCR) or use separate authorized OCR.")
+
+
+def extract(path: Path, allow_empty_pdf=False):
+    """Return (extractor, [(stable_locator, literal_extracted_text), ...]).
+
+    ``allow_empty_pdf`` lets an image-only PDF through so OCR can fill its pages.
+    """
     ext = path.suffix.lower()
     if ext not in FORMATS:
         raise EvidenceError(f"Unsupported format {ext}. Allowed: {', '.join(sorted(FORMATS))}")
@@ -367,7 +394,8 @@ def extract(path: Path):
     if len(segments) > MAX_SEGMENTS:
         raise EvidenceError(f"Source exceeds {MAX_SEGMENTS} segments.")
     if not any(text.strip() for _, text in segments):
-        raise EvidenceError("Source has no extractable text; scanned PDFs require separate authorized OCR.")
+        if not (allow_empty_pdf and ext == ".pdf" and segments):
+            raise EvidenceError(SCANNED_PDF_HINT)
     return extractor, segments
 
 
@@ -385,7 +413,57 @@ def document_integrity(workspace, row):
     return path.is_file() and digest_file(path) == row["sha256"]
 
 
-def import_document(workspace: str | Path, filename: str | Path):
+def _ocr_engine_or_error(engine):
+    if engine is not None:
+        return engine
+    try:
+        return ocr_mod.load_engine()
+    except ocr_mod.OcrUnavailable as exc:
+        raise EvidenceError(str(exc)) from exc
+
+
+def _apply_ocr(engine, pdf_path, segments, locators, dpi, max_pages):
+    """Run OCR on ``locators``; return (new segments, OCR results)."""
+    try:
+        results = ocr_mod.run_ocr(engine, pdf_path, locators, dpi, max_pages)
+    except ValueError as exc:
+        raise EvidenceError(str(exc)) from exc
+    except EvidenceError:
+        raise
+    except Exception as exc:
+        raise EvidenceError(f"OCR failed: {type(exc).__name__}") from exc
+    for item in results:
+        if len(item["text"]) > MAX_BYTES:
+            raise EvidenceError("OCR text for a page exceeds the size limit.")
+    by_loc = {item["locator"]: item["text"] for item in results}
+    return [(loc, by_loc.get(loc, txt)) for loc, txt in segments], results
+
+
+def _ocr_extractor(extractor, engine):
+    suffix = f"+{engine.name}-{engine.version}"
+    return extractor if extractor.endswith(suffix) else extractor + suffix
+
+
+def _record_ocr(conn, doc_id, engine, dpi, results):
+    conn.executemany(
+        "INSERT INTO ocr_segments VALUES (?,?,?,?,?,?,?,?)",
+        [(doc_id, item["locator"], engine.name, str(engine.version), engine.models, dpi,
+          item["score"], now()) for item in results])
+
+
+def _ocr_summary(results):
+    out = {"ocr_pages": [item["locator"] for item in results]}
+    low = [item["locator"] for item in results
+           if item["score"] is not None and item["score"] < ocr_mod.LOW_CONFIDENCE]
+    out["ocr_low_confidence_pages"] = low
+    out["ocr_note"] = ("OCR text is machine-recognized, not literal source text; check each "
+                       "OCR page against the original page image before relying on a quote.")
+    return out
+
+
+def import_document(workspace: str | Path, filename: str | Path, *, ocr=False,
+                    ocr_max_pages=ocr_mod.DEFAULT_MAX_PAGES, ocr_dpi=ocr_mod.DEFAULT_DPI,
+                    ocr_engine=None):
     input_path = Path(filename).expanduser()
     if input_path.is_symlink():
         raise EvidenceError("Source symlinks are not accepted.")
@@ -394,25 +472,49 @@ def import_document(workspace: str | Path, filename: str | Path):
         raise EvidenceError("Source must be a regular file, not a symlink.")
     if source.stat().st_size > MAX_BYTES:
         raise EvidenceError("Source exceeds the 30 MiB limit.")
+    ext = source.suffix.lower()
+    if ocr:
+        if ext != ".pdf":
+            raise EvidenceError("--ocr applies only to PDF sources.")
+        try:
+            ocr_mod.check_dpi(ocr_dpi)
+        except ValueError as exc:
+            raise EvidenceError(str(exc)) from exc
+        if ocr_max_pages <= 0:
+            raise EvidenceError("--ocr-max-pages must be positive.")
     filehash = digest_file(source)
     doc_id = "D-" + filehash[:16]
-    ext = source.suffix.lower()
     with connect(workspace) as conn:
         existing = conn.execute("SELECT * FROM documents WHERE sha256=?", (filehash,)).fetchone()
         if existing:
             if not document_integrity(workspace, existing):
                 raise EvidenceError("Existing source snapshot has changed or is missing; audit before reuse.")
-            return {"doc_id": existing["doc_id"], "duplicate": True}
+            out = {"doc_id": existing["doc_id"], "duplicate": True}
+            if ocr:
+                out["note"] = ("Document already imported; use the `ocr` command to fill its "
+                               "low-text pages instead of re-importing.")
+            return out
         if conn.execute("SELECT 1 FROM documents WHERE doc_id=?", (doc_id,)).fetchone():
             raise EvidenceError("Source ID collision; manual resolution required.")
         temp = store_path(workspace) / "sources" / (uuid.uuid4().hex + ext)
         target = store_path(workspace) / "sources" / (filehash + ext)
+        ocr_results, engine = [], None
         try:
             shutil.copyfile(source, temp)
             private_file(temp)
             if digest_file(temp) != filehash:
                 raise EvidenceError("Source changed during copy; import aborted.")
-            extractor, segments = extract(temp)
+            extractor, segments = extract(temp, allow_empty_pdf=ocr)
+            if ocr:
+                low = [loc for loc, txt in segments if ocr_mod.is_low_text(txt)]
+                if low:
+                    engine = _ocr_engine_or_error(ocr_engine)
+                    segments, ocr_results = _apply_ocr(engine, temp, segments, low,
+                                                       ocr_dpi, ocr_max_pages)
+                    if ocr_results:
+                        extractor = _ocr_extractor(extractor, engine)
+                if not any(text.strip() for _, text in segments):
+                    raise EvidenceError("Source has no extractable text, and OCR recognized none.")
             if target.exists():
                 if digest_file(target) != filehash:
                     raise EvidenceError("Existing snapshot target was modified.")
@@ -425,20 +527,108 @@ def import_document(workspace: str | Path, filename: str | Path):
                 (doc_id, filehash, source.name, ext, extractor, now(), str(Path("sources") / target.name)))
             conn.executemany("INSERT INTO segments VALUES (?,?,?)",
                              [(doc_id, locator, content) for locator, content in segments])
+            if ocr_results:
+                _record_ocr(conn, doc_id, engine, ocr_dpi, ocr_results)
         finally:
             if temp.exists():
                 temp.unlink()
         out = {"doc_id": doc_id, "segments": len(segments), "duplicate": False,
                "snapshot_sha256": filehash}
         if ext == ".pdf":
-            low_text = [loc for loc, txt in segments if len(txt.strip()) < 40]
+            low_text = [loc for loc, txt in segments if ocr_mod.is_low_text(txt)]
             if low_text:
                 out["low_text_pages"] = low_text
                 out["note"] = (
                     "Some PDF pages have very little extracted text (<40 chars) and may be "
                     "cover pages, figures, or scanned images."
+                    + ("" if ocr else " Re-import is not needed: run `ocr` to fill them offline.")
                 )
+            if ocr:
+                out.update(_ocr_summary(ocr_results))
         return out
+
+
+def _evidence_pages(conn, doc_id):
+    """Page numbers covered by any evidence on a PDF document (single or range)."""
+    pages = set()
+    for row in conn.execute("SELECT locator, locator_end FROM evidence WHERE doc_id=?", (doc_id,)):
+        try:
+            first = ocr_mod.page_number(row["locator"])
+            last = ocr_mod.page_number(row["locator_end"]) if row["locator_end"] else first
+        except ValueError:
+            continue
+        pages.update(range(first, last + 1))
+    return pages
+
+
+def ocr_document(workspace, doc_id, *, max_pages=ocr_mod.DEFAULT_MAX_PAGES,
+                 dpi=ocr_mod.DEFAULT_DPI, engine=None):
+    """Fill low-text pages of an already imported PDF with offline OCR text.
+
+    Only pages that are still low-text, not already OCR'd and not referenced by
+    any evidence are touched, so recorded quotes and locators never change.
+    """
+    try:
+        ocr_mod.check_dpi(dpi)
+    except ValueError as exc:
+        raise EvidenceError(str(exc)) from exc
+    with connect(workspace) as conn:
+        row = conn.execute("SELECT * FROM documents WHERE doc_id=?", (doc_id,)).fetchone()
+        if row is None:
+            raise unknown_document_error(conn, doc_id)
+        if row["format"] != ".pdf":
+            raise EvidenceError("OCR applies only to PDF documents.")
+        if not document_integrity(workspace, row):
+            raise EvidenceError("Source snapshot integrity check failed; audit before OCR.")
+        done = {r["locator"] for r in conn.execute(
+            "SELECT locator FROM ocr_segments WHERE doc_id=?", (doc_id,))}
+        cited = _evidence_pages(conn, doc_id)
+        segments = [(r["locator"], r["content"]) for r in conn.execute(
+            "SELECT locator, content FROM segments WHERE doc_id=? ORDER BY rowid", (doc_id,))]
+        candidates, skipped_cited = [], []
+        for loc, txt in segments:
+            if loc in done or not ocr_mod.is_low_text(txt):
+                continue
+            if ocr_mod.page_number(loc) in cited:
+                skipped_cited.append(loc)
+                continue
+            candidates.append(loc)
+        out = {"doc_id": doc_id, "candidates": candidates,
+               "skipped_with_evidence": skipped_cited, "already_ocr": sorted(done)}
+        if not candidates:
+            out.update({"ocr_pages": [], "ocr_low_confidence_pages": []})
+            return out
+        engine = _ocr_engine_or_error(engine)
+        _, results = _apply_ocr(engine, snapshot_path(workspace, row), segments, candidates,
+                                dpi, max_pages)
+        for item in results:
+            conn.execute("UPDATE segments SET content=? WHERE doc_id=? AND locator=?",
+                         (item["text"], doc_id, item["locator"]))
+        if results:
+            _record_ocr(conn, doc_id, engine, dpi, results)
+            conn.execute("UPDATE documents SET extractor=? WHERE doc_id=?",
+                         (_ocr_extractor(row["extractor"], engine), doc_id))
+        out.update(_ocr_summary(results))
+        return out
+
+
+def ocr_locators(conn, doc_id):
+    """{locator: mean_score} for OCR-derived segments of a document."""
+    return {r["locator"]: r["mean_score"] for r in conn.execute(
+        "SELECT locator, mean_score FROM ocr_segments WHERE doc_id=?", (doc_id,))}
+
+
+def evidence_ocr_pages(conn, doc_id, locator, locator_end=None):
+    """OCR-derived locators covered by an evidence locator (single or range)."""
+    ocr_locs = ocr_locators(conn, doc_id)
+    if not ocr_locs:
+        return []
+    try:
+        first = ocr_mod.page_number(locator)
+        last = ocr_mod.page_number(locator_end) if locator_end else first
+    except ValueError:
+        return []
+    return [f"p.{n}" for n in range(first, last + 1) if f"p.{n}" in ocr_locs]
 
 
 def _preview_around(content: str, match_span: str | None = None, limit: int = 300) -> str:
@@ -467,6 +657,7 @@ def list_segments(workspace, doc_id, search=None, locator=None, limit=25, normal
                                 (doc_id,)).fetchall()
         if not conn.execute("SELECT 1 FROM documents WHERE doc_id=?", (doc_id,)).fetchone():
             raise unknown_document_error(conn, doc_id)
+        ocr_locs = ocr_locators(conn, doc_id)
         matched = []
         for r in rows:
             content = r["content"]
@@ -481,13 +672,18 @@ def list_segments(workspace, doc_id, search=None, locator=None, limit=25, normal
                 else:
                     continue
             matched.append((r["locator"], content, span))
+        def tag(item, loc):
+            if loc in ocr_locs:
+                item["ocr"] = True
+                item["ocr_score"] = ocr_locs[loc]
+            return item
         if not locator:
             matched = matched[:limit]
             return [
-                {"locator": loc, "content": _preview_around(content, span)}
+                tag({"locator": loc, "content": _preview_around(content, span)}, loc)
                 for loc, content, span in matched
             ]
-        return [{"locator": loc, "content": content} for loc, content, _ in matched]
+        return [tag({"locator": loc, "content": content}, loc) for loc, content, _ in matched]
 
 
 def add_claim(workspace, question, statement, kind="fact", rival_of=None):
@@ -563,6 +759,9 @@ def list_registry(workspace, only="all", pending_only=False):
             seg_counts = {r["doc_id"]: r["total"] for r in conn.execute(
                 "SELECT doc_id, COUNT(*) total FROM segments GROUP BY doc_id"
             )}
+            ocr_counts = {r["doc_id"]: r["total"] for r in conn.execute(
+                "SELECT doc_id, COUNT(*) total FROM ocr_segments GROUP BY doc_id"
+            )}
             docs = []
             for r in conn.execute("SELECT * FROM documents ORDER BY rowid"):
                 docs.append({
@@ -571,6 +770,7 @@ def list_registry(workspace, only="all", pending_only=False):
                     "format": r["format"],
                     "extractor": r["extractor"],
                     "segments": seg_counts.get(r["doc_id"], 0),
+                    "ocr_pages": ocr_counts.get(r["doc_id"], 0),
                     "imported_at": r["imported_at"],
                 })
             result["documents"] = docs
@@ -622,6 +822,8 @@ def list_registry(workspace, only="all", pending_only=False):
                     "locator": format_locator(r["locator"], r["locator_end"]),
                     "relation": r["relation"],
                     "match_mode": r["match_mode"],
+                    "ocr_derived": bool(evidence_ocr_pages(conn, r["doc_id"], r["locator"],
+                                                           r["locator_end"])),
                     "status": r["status"],
                     "reviewer": r["reviewer"],
                     "note": r["note"],
@@ -870,6 +1072,9 @@ def audit(workspace, strict=False):
             if item["match_mode"] == "normalized" and item["status"] == "unverified" and active_claim:
                 issues.append({"severity": "info", "code": "normalized_match_check_context",
                                "item": eid})
+            if (item["status"] == "unverified" and active_claim and
+                    evidence_ocr_pages(conn, item["doc_id"], item["locator"], item["locator_end"])):
+                issues.append({"severity": "info", "code": "ocr_derived_evidence", "item": eid})
         evidence_counts = {row["claim_id"]: row["total"] for row in conn.execute(
             "SELECT claim_id, COUNT(*) total FROM evidence WHERE status != 'rejected' GROUP BY claim_id"
         )}
@@ -913,6 +1118,8 @@ def export_registry(workspace, fmt="md", include_quotes=False, redactor=None):
                 """SELECT evidence_id,claim_id,doc_id,locator,locator_end,quote,relation,
                    match_mode,status,reviewer,reviewed_at,note FROM evidence ORDER BY evidence_id"""):
             e = dict(r)
+            e["ocr_derived"] = bool(evidence_ocr_pages(conn, e["doc_id"], e["locator"],
+                                                       e["locator_end"]))
             e["locator"] = format_locator(e.pop("locator"), e.pop("locator_end"))
             if not include_quotes:
                 e.pop("quote")
@@ -946,7 +1153,7 @@ def export_registry(workspace, fmt="md", include_quotes=False, redactor=None):
             "|---|---|---|---|---|---|---|"]
     for e in evidence:
         out.append(f"| E{e['evidence_id']:04d} | C{e['claim_id']:04d} | {e['doc_id']} | "
-                   f"{cell(e['locator'])} | {e['relation']} | {e['match_mode']} | {e['status']} |")
+                   f"{cell(e['locator'])}{' (OCR)' if e['ocr_derived'] else ''} | {e['relation']} | {e['match_mode']} | {e['status']} |")
         if include_quotes:
             out.append(f"\n> E{e['evidence_id']:04d} excerpt: {cell(e['quote'])}\n")
     out += ["", "## Integrity and research gaps"]

@@ -20,6 +20,22 @@
 
 ## [Unreleased]
 
+### Added
+
+- 扫描件 PDF 可选离线 OCR：`ingest --ocr` 只对文字层不足 40 字符的低文本页做 OCR，新增 `ocr <ws> <D-ID>` 为已导入 PDF 补录（跳过已挂证据的页，不改动已登记引文与定位）。引擎为 RapidOCR（ONNX Runtime），只使用其安装包内附带的模型，运行时不联网、不下载模型；`pyproject.toml` 新增 `[ocr]` 可选依赖组（`pymupdf`、`rapidocr`、`onnxruntime`），仍不静默安装。
+- `--ocr-max-pages`（默认 100，超出即拒绝且不留半成品）与 `--ocr-dpi`（默认 200，范围 100–400）；返回 `ocr_pages` 与平均置信度低于 0.80 的 `ocr_low_confidence_pages`。
+- OCR 来源全程可见：新表 `ocr_segments` 记录引擎、版本、模型、DPI 与置信度；`documents.extractor` 追加 `+rapidocr-<版本>`；`segments` / `list` / `export` 标出 `ocr`、`ocr_derived`，Markdown 导出定位显示 `(OCR)`；`cite` 返回 `ocr_derived` 提示；`review-sheet` 标【OCR 文本】并要求对照原件页面图像核对；`audit` 新增 `info` 级 `ocr_derived_evidence`（不阻塞 `--strict`）。
+- `doctor` 新增 `ocr_available`、`ocr_engine`、`ocr_models_bundled`、`ocr_missing` 字段（只做模块探测，不导入引擎）。
+
+### Changed
+
+- 注册库 Schema 升级到 v4：旧工作区打开时自动新增 `ocr_segments` 表，既有文档、段落与证据原样保留。
+- 全扫描 PDF 不加 `--ocr` 时的报错改为提示可用 `--ocr`；不加 `--ocr` 导入含低文本页的 PDF 时，提示可用 `ocr` 命令补录而无需重新导入。OCR 只读取快照，不改写 PDF，来源哈希与文档 ID 与不开 OCR 时一致。
+
+### Validation
+
+- 系统 Python 3.13（无 PDF/OCR 依赖）106 个单元测试通过（真实 OCR 用例自动跳过）；含 `pymupdf 2.3`、`rapidocr 3.10.1`、`onnxruntime 1.32` 的独立环境中同一套测试全部通过，含一例用合成中文扫描页的端到端 RapidOCR 识别，并在代理指向无效地址的断网条件下确认 OCR 不发起下载。`tools/check_release.py` 与 `tools/package_skill.py` 通过。OCR 正确率依赖原件质量，识别结果仍须人工对照原件核对。
+
 ## [2.4.1] - 2026-12-02
 
 ### Added
