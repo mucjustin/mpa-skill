@@ -10,7 +10,8 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from .core import EvidenceError, connect, evidence_ocr_pages, format_locator, review_evidence
+from .core import (EvidenceError, connect, evidence_ocr_pages, format_locator, ocr_locators,
+                   review_evidence)
 
 ITEM_MARKER = re.compile(r"<!--\s*REVIEW_ITEM:\s*(E\d{4,})\s*-->")
 DECISION_LINE = re.compile(r"^\s*-\s*Decision\s*:\s*(.*)$", re.IGNORECASE)
@@ -146,8 +147,11 @@ def generate_review_sheet(workspace, *, include_all: bool = False,
                 conn, row["doc_id"], row["locator"], row["locator_end"],
                 context_segments, quote=row["quote"], full_context=full_context,
             )
+            ocr_locs = ocr_locators(conn, row["doc_id"])
             for seg_loc, seg_text, is_target in window:
                 tag = " **[目标定位]**" if is_target else ""
+                if seg_loc in ocr_locs:
+                    tag += " **[OCR 文本，须对照原件图像]**"
                 safe_text = seg_text.replace("\n", "\n> ")
                 lines.append(f"> `{seg_loc}`{tag}: {safe_text}")
             lines += [

@@ -238,6 +238,13 @@ class TestOcrEvidenceOutputs(Base):
         self.assertEqual([e["status"] for e in ev], ["unverified", "unverified"])
         self.assertEqual([e["ocr_derived"] for e in ev], [True, False])
 
+    def test_review_sheet_labels_ocr_neighbor_context(self):
+        core.add_evidence(self.ws, self.claim, self.doc, "p.1", "正式政策分析报告")
+        sheet, _ = generate_review_sheet(self.ws)
+        self.assertNotIn("【OCR 文本】", sheet)
+        self.assertIn("> `p.2` **[OCR 文本，须对照原件图像]**:", sheet)
+        self.assertIn("> `p.1` **[目标定位]**:", sheet)
+
     def test_range_spanning_ocr_page_is_flagged(self):
         core.add_evidence(self.ws, self.claim, self.doc, "p.1-p.2", "设立网格员")
         ev = core.list_registry(self.ws, only="evidence")["evidence"][0]
