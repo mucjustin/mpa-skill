@@ -10,7 +10,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from .core import EvidenceError, connect, format_locator, review_evidence
+from .core import EvidenceError, connect, evidence_ocr_pages, format_locator, review_evidence
 
 ITEM_MARKER = re.compile(r"<!--\s*REVIEW_ITEM:\s*(E\d{4,})\s*-->")
 DECISION_LINE = re.compile(r"^\s*-\s*Decision\s*:\s*(.*)$", re.IGNORECASE)
@@ -124,6 +124,11 @@ def generate_review_sheet(workspace, *, include_all: bool = False,
                 f"- **来源文档**：`{row['doc_id']}` ({row['doc_name']})",
                 f"- **定位**：`{loc}` · 匹配模式：`{row['match_mode']}` · 当前状态：`{row['status']}`",
             ]
+            ocr_pages = evidence_ocr_pages(conn, row["doc_id"], row["locator"], row["locator_end"])
+            if ocr_pages:
+                lines.append(
+                    f"- **【OCR 文本】**：{', '.join(ocr_pages)} 的文字由离线 OCR 识别，不是原文文字层。"
+                    "请打开原 PDF 对应页的图像逐字核对，识别错误时选 `disputed` 或 `rejected` 并写明。")
             if row["match_mode"] == "normalized":
                 lines.append("- **特别提示**：该引文经 `--normalized` 忽略空白/全半角匹配，请务必核对原文语境无歧义。")
             lines += [

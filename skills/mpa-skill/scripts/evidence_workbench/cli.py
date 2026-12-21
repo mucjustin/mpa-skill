@@ -6,9 +6,11 @@ import sys
 import tempfile
 from pathlib import Path
 
+from . import ocr as ocr_mod
 from .core import (CLAIM_STATUSES, KINDS, SPINE_LINKS, EvidenceError, add_claim, add_evidence,
-                   audit, available_pdf_backends, export_registry, import_document, initialize,
-                   list_registry, list_segments, progress, review_evidence, update_claim)
+                   audit, available_pdf_backends, connect, evidence_ocr_pages, export_registry,
+                   import_document, initialize, list_registry, list_segments, ocr_document,
+                   progress, review_evidence, split_range, update_claim)
 from .draft import check_draft
 from .redact import TERMS_TEMPLATE, Redactor, redact_docx
 from .review_sheet import apply_review_sheet, generate_review_sheet
@@ -56,6 +58,14 @@ def parser():
     s = sub.add_parser("ingest", help="Snapshot and index a source")
     s.add_argument("workspace")
     s.add_argument("file")
+    s.add_argument("--ocr", action="store_true",
+                   help="Offline OCR for low-text PDF pages (needs the optional [ocr] extra)")
+    add_ocr_options(s)
+
+    s = sub.add_parser("ocr", help="Fill low-text pages of an imported PDF with offline OCR")
+    s.add_argument("workspace")
+    s.add_argument("document")
+    add_ocr_options(s)
 
     s = sub.add_parser("segments", help="Search/show exact source locators")
     s.add_argument("workspace")
@@ -178,6 +188,14 @@ def parser():
     return p
 
 
+def add_ocr_options(s):
+    s.add_argument("--ocr-max-pages", type=int, default=ocr_mod.DEFAULT_MAX_PAGES,
+                   help=f"Refuse to OCR more pages than this (default {ocr_mod.DEFAULT_MAX_PAGES})")
+    s.add_argument("--ocr-dpi", type=int, default=ocr_mod.DEFAULT_DPI,
+                   help=f"Page render resolution {ocr_mod.MIN_DPI}..{ocr_mod.MAX_DPI} "
+                        f"(default {ocr_mod.DEFAULT_DPI})")
+
+
 def add_redaction_options(s, required=False):
     s.add_argument("--redact", action="store_true", default=required,
                    help="Replace common identifiers (ID, phone, email, document numbers)")
@@ -234,6 +252,7 @@ def main(argv=None):
                 "pdf_backends": pdf_backends,
                 "pdf_preferred_backend": pdf_backends[0] if pdf_backends else None,
                 "pdf_requires_optional_dependency": True,
+                **ocr_mod.ocr_status(),
                 "workspace_initialized": (
                     workspace_db.is_file() if workspace_db is not None else None
                 ),
@@ -242,7 +261,11 @@ def main(argv=None):
         elif args.command == "init":
             result = {"registry": initialize(args.workspace)}
         elif args.command == "ingest":
-            result = import_document(args.workspace, args.file)
+            result = import_document(args.workspace, args.file, ocr=args.ocr,
+                                     ocr_max_pages=args.ocr_max_pages, ocr_dpi=args.ocr_dpi)
+        elif args.command == "ocr":
+            result = ocr_document(args.workspace, args.document,
+                                  max_pages=args.ocr_max_pages, dpi=args.ocr_dpi)
         elif args.command == "segments":
             if args.limit <= 0 or args.limit > 1000:
                 raise EvidenceError("--limit must be 1..1000.")
@@ -266,6 +289,13 @@ def main(argv=None):
             evidence_id = add_evidence(args.workspace, args.claim, args.document, args.locator,
                                        quote, args.relation, normalized=args.normalized)
             result = {"evidence_id": evidence_id}
+            start, end = split_range(args.locator)
+            with connect(args.workspace) as conn:
+                ocr_pages = evidence_ocr_pages(conn, args.document, start, end)
+            if ocr_pages:
+                result.update({"ocr_derived": True, "ocr_pages": ocr_pages,
+                               "note": "Quote comes from OCR-recognized text; check it against "
+                                       "the original page image. A match is not verification."})
         elif args.command == "review":
             result = {"evidence_id": review_evidence(args.workspace, args.evidence, args.status,
                                                      args.reviewer, args.note), "status": args.status}
