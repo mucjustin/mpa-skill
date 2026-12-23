@@ -129,6 +129,17 @@ class TestReferenceContracts(unittest.TestCase):
             "AIGC boundary": r"(?i)must not be AI-generated",
         })
 
+    def test_bureaucracy_theory(self):
+        self.check("bureaucracy-theory.md", {
+            "candidate not evidence": r"分析候选，不是证据",
+            "no citing the skill": r"不能引用本文件",
+            "bureaucratism is not a cause": r"不能作解释项",
+            "disconfirming observation": r"反例可设想",
+            "rival required": r"至少一个竞争解释",
+            "no fabrication": r"不编造事实、数据或文献",
+        })
+        self.assertIn("bureaucracy-theory.md", read(REFS / "routing.md"))
+
     def test_execution_handbook(self):
         self.check("execution.md", {
             "STATE_UNKNOWN stop": r"(?i)STATE_UNKNOWN.*(?:stop|pause)",

@@ -311,7 +311,7 @@ mpa-skill/
 ├── skills/mpa-skill/                 # 唯一打包分发的自包含 Skill 目录
 │   ├── SKILL.md                      # 薄控制器与双语元数据
 │   ├── agents/openai.yaml            # Codex 客户端配置
-│   ├── references/                   # 14 篇按需加载的公管方法、案例、在职与执行协议
+│   ├── references/                   # 15 篇按需加载的公管方法、案例、在职与执行协议
 │   └── scripts/
 │       ├── mpa_evidence.py           # 唯一可移植 CLI 入口
 │       └── evidence_workbench/       # core / cli / draft / redact / review_sheet / workspace

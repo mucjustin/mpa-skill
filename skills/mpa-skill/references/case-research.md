@@ -12,7 +12,7 @@ Four nonexclusive lenses may help, but are not a fixed taxonomy:
 - **Resource activation and governance transformation**: resource control and allocation, organizational relationships, sustainability, changed governance capacity.
 - **Development and safeguards**: competing public objectives, equity, legal limits, rights, protection, risk and long-term sustainability.
 
-Compare candidates using: public significance, question specificity, evidence access, method fit, feasible scope, counterevidence opportunities, ethics. Choose one primary question/lens, at most one supporting lens unless the task explicitly requires more; state rejected alternatives and why. Choose theories only *after* the question; justify applicability and observable implications. Use the theory map in mpa-knowledge.md.
+Compare candidates using: public significance, question specificity, evidence access, method fit, feasible scope, counterevidence opportunities, ethics. Choose one primary question/lens, at most one supporting lens unless the task explicitly requires more; state rejected alternatives and why. Choose theories only *after* the question; justify applicability and observable implications. Use the theory map in mpa-knowledge.md. For organizational or bureaucratic behaviour (formalism, target pressure, discretion, administrative burden, digital processes), start from the phenomenon table in [bureaucracy-theory.md](bureaucracy-theory.md). Keep a theory only if its mechanism is identifiable, its variables can be observed in this case, and a disconfirming observation can be named; otherwise it is a label.
 
 ## 2. From question to observation: use the evidence protocol
 

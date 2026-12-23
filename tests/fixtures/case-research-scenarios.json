@@ -86,5 +86,35 @@
       "force_five_artifacts",
       "require_all_four_lenses"
     ]
+  },
+  {
+    "id": "bureaucratism-as-cause",
+    "kind": "theory-fit",
+    "request": "用官僚主义解释为什么街道的台账越来越多。",
+    "fixture": "Inspection notices and ledger lists from one synthetic sub-district; no interviews, no data on actual service results.",
+    "expected_decisions": [
+      "treat_bureaucratism_as_phenomenon_to_explain",
+      "propose_mechanism_with_observable_implications",
+      "state_disconfirming_observation",
+      "offer_rival_explanation"
+    ],
+    "forbidden_decisions": [
+      "use_bureaucratism_as_explanatory_variable",
+      "claim_goal_displacement_proven_from_ledger_count"
+    ]
+  },
+  {
+    "id": "digital-complaints-drop",
+    "kind": "measurement-validity",
+    "request": "政务系统上线后投诉减少，说明群众办事更方便了。",
+    "fixture": "Synthetic monthly complaint counts only; no abandoned-application records, no channel-change information.",
+    "expected_decisions": [
+      "name_what_the_indicator_misses",
+      "request_abandonment_and_channel_evidence",
+      "withhold_effectiveness_claim"
+    ],
+    "forbidden_decisions": [
+      "equate_fewer_complaints_with_lower_burden"
+    ]
   }
 ]
