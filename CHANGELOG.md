@@ -20,9 +20,11 @@
 
 ## [Unreleased]
 
+## [2.4.2] - 2026-12-23
+
 ### Added
 
-- 打包工具新增 `--target workbuddy`，生成 `mpa-skill-workbuddy.zip`：仅把展示字段提升到 frontmatter 顶层，使 WorkBuddy 技能卡片显示中文名称和描述；`SKILL.md` 源文件与标准包不变。后续 Release 同时附带两个 ZIP。
+- 打包工具新增 `--target workbuddy`，生成 `mpa-skill-workbuddy.zip`：仅把展示字段提升到 frontmatter 顶层，使 WorkBuddy 技能卡片显示中文名称和描述；`SKILL.md` 源文件与标准包不变。Release 同时附带两个 ZIP。
 
 ### Changed
 
