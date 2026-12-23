@@ -9,18 +9,18 @@ Available routes: course, case, policy memo, literature, research design, fieldw
 | Route | Output | 中文关键词 | Key references |
 |---|---|---|---|
 | course | notes, revision map, assignment inputs | 课程复习、笔记整理、作业辅导 | templates.md, mpa-knowledge.md (course map) |
-| case analysis | applied case brief / evidence-led case plan | 案例分析、案例简报、案例报告 | templates.md, case-research.md, evidence-protocol.md, mpa-knowledge.md (theory + china contexts) |
+| case analysis | applied case brief / evidence-led case plan | 案例分析、案例简报、案例报告 | templates.md, case-research.md, evidence-protocol.md, mpa-knowledge.md (theory + china contexts), bureaucracy-theory.md (if organizational behaviour) |
 | case competition | competition-grade entry plan | 案例大赛、竞赛参赛、案例竞赛 | mpa-case-competition.md, case-research.md, evidence-protocol.md, templates.md |
 | policy memo | decision-ready memo | 政策备忘录、政策建议、政策咨询 | templates.md, mpa-knowledge.md (china contexts) |
 | literature | source set, literature map | 文献综述、文献检索、文献地图、文献卡片 | templates.md |
-| research design | proposal or design memo | 研究设计、研究方案、开题报告 | templates.md, mpa-knowledge.md (theory + method tree) |
+| research design | proposal or design memo | 研究设计、研究方案、开题报告 | templates.md, mpa-knowledge.md (theory + method tree), bureaucracy-theory.md (if organizational behaviour) |
 | fieldwork | sampling and collection package | 田野调查、实地调研、问卷设计、访谈 | templates.md, execution.md |
 | data analysis | reproducible analysis and report | 数据分析、定量分析、统计建模、数据处理 | templates.md, execution.md (data workflow) |
-| thesis | evidence-grounded chapters | 学位论文、毕业论文、硕士论文、论文写作 | mpa-knowledge.md, mpa-research-contract.md |
+| thesis | evidence-grounded chapters | 学位论文、毕业论文、硕士论文、论文写作 | mpa-knowledge.md, mpa-research-contract.md, bureaucracy-theory.md (if organizational behaviour) |
 | defence | presentation and challenge prep | 论文答辩、答辩准备、答辩演示 | templates.md |
 | AI-use disclosure | disclosure draft from actual tool use | 人工智能使用声明、AI使用声明、AIGC声明 | aigc-disclosure.md |
 | non-MPA conversion | re-anchored MPA research design | 非公管转公管、跨学科转MPA、方向转换 | mpa-knowledge.md (spine), execution.md (if data) |
-| workplace topic | 2–3 candidate topics from a workplace problem, with feasibility and insider-risk comparison | 工作问题选题、在职选题、本单位研究、岗位问题 | in-service-research.md, mpa-knowledge.md (theory map) |
+| workplace topic | 2–3 candidate topics from a workplace problem, with feasibility and insider-risk comparison | 工作问题选题、在职选题、本单位研究、岗位问题 | in-service-research.md, mpa-knowledge.md (theory map), bureaucracy-theory.md (if organizational behaviour) |
 | coaching | questions, diagnosis and draft self-check; no drafted text | 带我做、我自己写、不要代写、帮我看看问题、答辩模拟、导师沟通 | coaching-mode.md, evidence-workbench-usage.md (check-draft) |
 
 ## Common sequences

@@ -307,7 +307,7 @@ mpa-skill/
 ├── skills/mpa-skill/                 # Single self-contained Skill bundle
 │   ├── SKILL.md                      # Thin controller & bilingual metadata
 │   ├── agents/openai.yaml            # Codex manifest
-│   ├── references/                   # 14 on-demand domain, case, in-service & execution protocols
+│   ├── references/                   # 15 on-demand domain, case, in-service & execution protocols
 │   └── scripts/
 │       ├── mpa_evidence.py           # Portable CLI entrypoint
 │       └── evidence_workbench/       # core / cli / draft / redact / review_sheet / workspace

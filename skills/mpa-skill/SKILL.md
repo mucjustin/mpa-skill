@@ -47,6 +47,7 @@ Load references on demand — only what the selected route requires.
 | Creating any substantive artifact | [deliverables](references/mpa-deliverables.md) + [templates](references/templates.md) |
 | Substantial research output | [research contract](references/mpa-research-contract.md) |
 | Theory selection or thesis/research-design drafting | [MPA knowledge base](references/mpa-knowledge.md) |
+| Explaining how public organisations behave: formalism, paperwork and burden reduction, target pressure, tiao-kuai conflict, frontline discretion, administrative burden, digital or algorithmic processes | [bureaucracy theory](references/bureaucracy-theory.md) |
 | Case analysis or policy recommendations | [MPA knowledge base](references/mpa-knowledge.md) (china contexts section) |
 | Substantive case research, case-based design or case competition | [case research](references/case-research.md) + [evidence protocol](references/evidence-protocol.md); for local evidence operations use [bundled evidence CLI guide](references/evidence-workbench-usage.md) |
 | Course assignments or study planning | [MPA knowledge base](references/mpa-knowledge.md) (course map section) |
