@@ -6,6 +6,8 @@ The package deliberately contains no parent repository, caches or real user data
 SKILL.md keeps custom fields under the standard ``metadata`` mapping, which generic
 Skill validators require. WorkBuddy documents its display fields as top-level keys,
 so ``--target workbuddy`` lifts them in the archive only; the source stays unchanged.
+Its developer platform also rejects folders nested below ``mpa-skill/<folder>/``, so
+the same target moves the Python package up one level and points the launcher at it.
 """
 from __future__ import annotations
 
@@ -27,6 +29,38 @@ FORBIDDEN_SUFFIXES = {".pyc", ".pyo", ".sqlite", ".sqlite3", ".db", ".key", ".pe
 TARGETS = ("standard", "workbuddy")
 WORKBUDDY_FIELDS = ("display_name", "display_name_en", "description_zh", "description_en",
                     "version", "author", "examples_zh", "examples_en")
+
+NESTED_PACKAGE = "mpa-skill/scripts/evidence_workbench/"
+FLAT_PACKAGE = "mpa-skill/evidence_workbench/"
+# Exactly one occurrence of each text is required, so a source change cannot silently
+# leave the WorkBuddy archive with a launcher or link that points to the old folder.
+WORKBUDDY_REWRITES = {
+    "mpa-skill/scripts/mpa_evidence.py": (
+        "from evidence_workbench.cli import main\n",
+        "import sys\nfrom pathlib import Path\n\n"
+        "sys.path.insert(0, str(Path(__file__).resolve().parents[1]))\n\n"
+        "from evidence_workbench.cli import main  # noqa: E402\n"),
+    "mpa-skill/references/execution.md": (
+        "../scripts/evidence_workbench/", "../evidence_workbench/"),
+}
+
+
+def workbuddy_entry(name, data):
+    """Return the archive path and content of one file in the WorkBuddy package."""
+    if name == "mpa-skill/SKILL.md":
+        text = data.decode("utf-8").replace("\r\n", "\n")
+        data = workbuddy_manifest(text).encode("utf-8")
+    elif name in WORKBUDDY_REWRITES:
+        old, new = WORKBUDDY_REWRITES[name]
+        text = data.decode("utf-8").replace("\r\n", "\n")
+        if text.count(old) != 1:
+            raise ValueError(f"Expected one {old.strip()!r} in {name}")
+        data = text.replace(old, new).encode("utf-8")
+    if name.startswith(NESTED_PACKAGE):
+        name = FLAT_PACKAGE + name[len(NESTED_PACKAGE):]
+    if name.count("/") > 2:
+        raise ValueError(f"WorkBuddy allows only mpa-skill/<folder>/<file>: {name}")
+    return name, data
 
 
 def workbuddy_manifest(text):
@@ -93,14 +127,13 @@ def package(destination, target="standard"):
     try:
         with zipfile.ZipFile(temp, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=9) as zf:
             for real, arc in files:
+                name, data = arc.as_posix(), real.read_bytes()
+                if target == "workbuddy":
+                    name, data = workbuddy_entry(name, data)
                 # Fixed timestamps and file perms make the ZIP reproducible across runs.
-                info = zipfile.ZipInfo(arc.as_posix(), date_time=(2026, 1, 1, 0, 0, 0))
+                info = zipfile.ZipInfo(name, date_time=(2026, 1, 1, 0, 0, 0))
                 info.compress_type = zipfile.ZIP_DEFLATED
                 info.external_attr = (0o100644 << 16)
-                data = real.read_bytes()
-                if target == "workbuddy" and arc.as_posix() == "mpa-skill/SKILL.md":
-                    text = data.decode("utf-8").replace("\r\n", "\n")
-                    data = workbuddy_manifest(text).encode("utf-8")
                 zf.writestr(info, data, compress_type=zipfile.ZIP_DEFLATED)
         if temp.stat().st_size > MAX_ARCHIVE_BYTES:
             raise ValueError("Generated ZIP exceeds 50 MiB")
@@ -115,7 +148,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--output", default="dist/mpa-skill.zip")
     parser.add_argument("--target", choices=TARGETS, default="standard",
-                        help="workbuddy lifts display fields to top-level frontmatter keys")
+                        help="workbuddy lifts display fields and keeps folders two levels deep")
     args = parser.parse_args()
     try:
         file, count = package(args.output, args.target)

@@ -20,6 +20,12 @@
 
 ## [Unreleased]
 
+## [2.4.3] - 2026-12-23
+
+### Fixed
+
+- `mpa-skill-workbuddy.zip` 改为最多两级目录（`mpa-skill/<目录>/<文件>`），修复 WorkBuddy 开放平台上传时的「目录层级超限」错误。包内 Python 模块移到 `mpa-skill/evidence_workbench/`，入口仍是 `scripts/mpa_evidence.py`；源码和标准包的目录结构不变。
+
 ## [2.4.2] - 2026-12-23
 
 ### Added
