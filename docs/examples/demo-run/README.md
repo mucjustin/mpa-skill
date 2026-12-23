@@ -1,6 +1,6 @@
 # 可复现端到端示范（合成材料）
 
-本目录提供一份零隐私风险的合成基层治理示范材料，用于 1 分钟完整跑通 **MPA Research Agent v2.4.0** 本地证据工作台全闭环：
+本目录提供一份零隐私风险的合成基层治理示范材料，用于 1 分钟完整跑通 **MPA Research Agent** 本地证据工作台全闭环（v2.4.0 及以上）：
 
 > `doctor → init → ingest → claim (+rival) → cite (supports + challenges) → list --pending → review-sheet → review-apply → audit --strict → check-draft → export --redact-terms`
 
@@ -13,7 +13,7 @@
 
 ## 一键运行
 
-在仓库根目录执行：
+需要完整仓库（单独的 Skill ZIP 不含本目录）。在仓库根目录执行：
 
 ```bash
 python3 docs/examples/demo-run/run_demo.py

@@ -52,6 +52,34 @@ class TestSkillPackage(unittest.TestCase):
         self.assertTrue(all(p.startswith("mpa-skill/") for p in self.names))
         self.assertFalse(any(p.endswith((".png", ".sqlite3", ".pyc")) for p in self.names))
 
+    def test_workbuddy_target_lifts_display_fields_only(self):
+        output, _ = packager.package(self.root / "workbuddy.zip", "workbuddy")
+        with zipfile.ZipFile(self.path) as std, zipfile.ZipFile(output) as wb:
+            self.assertEqual(std.namelist(), wb.namelist())
+            for name in std.namelist():
+                if name != "mpa-skill/SKILL.md":
+                    self.assertEqual(std.read(name), wb.read(name), name)
+            source = std.read("mpa-skill/SKILL.md").decode("utf-8").replace("\r\n", "\n")
+            lifted = wb.read("mpa-skill/SKILL.md").decode("utf-8")
+        _, src_front, src_body = source.split("---\n", 2)
+        _, front, body = lifted.split("---\n", 2)
+        self.assertEqual(body, src_body)
+        self.assertEqual(re.findall(r"(?m)^([a-z_-]+):", front),
+                         ["name", "description", *packager.WORKBUDDY_FIELDS])
+        for line in src_front.splitlines():
+            if line.startswith(("name:", "description:")):
+                self.assertIn(line, front.splitlines())
+            elif re.match(r'  [a-z_]+: "', line):
+                self.assertIn(line.strip(), front.splitlines())
+            elif line.startswith("    "):
+                self.assertIn(f'  - "{line.strip()}"', front.splitlines())
+
+    def test_workbuddy_target_rejects_unknown_metadata(self):
+        for text in ("no frontmatter", "---\nname: x\n---\n",
+                     '---\nname: x\nmetadata:\n  version: "1.0.0"\n---\n'):
+            with self.subTest(text=text), self.assertRaises(ValueError):
+                packager.workbuddy_manifest(text)
+
     def test_extracted_zip_runs_without_global_packages(self):
         target = self.root / "installed" / "mpa-skill" / "scripts" / "mpa_evidence.py"
         ws = self.root / "study"
