@@ -52,13 +52,21 @@ class TestSkillPackage(unittest.TestCase):
         self.assertTrue(all(p.startswith("mpa-skill/") for p in self.names))
         self.assertFalse(any(p.endswith((".png", ".sqlite3", ".pyc")) for p in self.names))
 
-    def test_workbuddy_target_lifts_display_fields_only(self):
+    def test_workbuddy_target_changes_only_documented_files(self):
         output, _ = packager.package(self.root / "workbuddy.zip", "workbuddy")
         with zipfile.ZipFile(self.path) as std, zipfile.ZipFile(output) as wb:
-            self.assertEqual(std.namelist(), wb.namelist())
-            for name in std.namelist():
-                if name != "mpa-skill/SKILL.md":
-                    self.assertEqual(std.read(name), wb.read(name), name)
+            moved = {name: name.replace(packager.NESTED_PACKAGE, packager.FLAT_PACKAGE)
+                     for name in std.namelist()}
+            self.assertEqual(list(moved.values()), wb.namelist())
+            # The WorkBuddy developer platform rejects deeper folders.
+            self.assertLessEqual(max(name.count("/") for name in wb.namelist()), 2)
+            rewritten = {"mpa-skill/SKILL.md", *packager.WORKBUDDY_REWRITES}
+            for name, target in moved.items():
+                if name not in rewritten:
+                    self.assertEqual(std.read(name), wb.read(target), name)
+            guide = wb.read("mpa-skill/references/execution.md").decode("utf-8")
+            self.assertIn("`../evidence_workbench/`", guide)
+            self.assertNotIn("scripts/evidence_workbench", guide)
             source = std.read("mpa-skill/SKILL.md").decode("utf-8").replace("\r\n", "\n")
             lifted = wb.read("mpa-skill/SKILL.md").decode("utf-8")
         _, src_front, src_body = source.split("---\n", 2)
@@ -80,8 +88,24 @@ class TestSkillPackage(unittest.TestCase):
             with self.subTest(text=text), self.assertRaises(ValueError):
                 packager.workbuddy_manifest(text)
 
+    def test_workbuddy_target_rejects_unexpected_layout(self):
+        with self.assertRaises(ValueError):
+            packager.workbuddy_entry("mpa-skill/references/deep/file.md", b"")
+        for name in packager.WORKBUDDY_REWRITES:
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                packager.workbuddy_entry(name, b"changed source")
+
     def test_extracted_zip_runs_without_global_packages(self):
-        target = self.root / "installed" / "mpa-skill" / "scripts" / "mpa_evidence.py"
+        self.check_cli(self.root / "installed")
+
+    def test_extracted_workbuddy_zip_runs_without_global_packages(self):
+        output, _ = packager.package(self.root / "workbuddy.zip", "workbuddy")
+        with zipfile.ZipFile(output) as zf:
+            zf.extractall(self.root / "workbuddy")
+        self.check_cli(self.root / "workbuddy")
+
+    def check_cli(self, installed):
+        target = installed / "mpa-skill" / "scripts" / "mpa_evidence.py"
         ws = self.root / "study"
         source = self.root / "example.txt"
         source.write_text("规划明确了公众参与。\n", encoding="utf-8")
@@ -102,7 +126,7 @@ class TestSkillPackage(unittest.TestCase):
         self.assertEqual(eid, "E0001")
         self.assertTrue(cli("audit", ws)["ok"])
         self.assertEqual(cli("doctor", "--workspace", ws)["workspace_initialized"], True)
-        self.assertFalse(any((self.root / "installed").rglob("registry.sqlite3")))
+        self.assertFalse(any(installed.rglob("registry.sqlite3")))
 
     def test_deterministic_and_archive_is_safe(self):
         first = self.path.read_bytes()

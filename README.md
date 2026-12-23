@@ -45,7 +45,7 @@
 
 <br>
 
-> **当前版本：`v2.4.2`** · [正式发行与 ZIP 下载](https://github.com/mucjustin/mpa-skill/releases/latest) · [更新日志](CHANGELOG.md) · [发布检查清单](docs/release-checklist.md)
+> **当前版本：`v2.4.3`** · [正式发行与 ZIP 下载](https://github.com/mucjustin/mpa-skill/releases/latest) · [更新日志](CHANGELOG.md) · [发布检查清单](docs/release-checklist.md)
 >
 > 一个单目录自包含的 **Agent Skill**（支持 Codex、Antigravity 等标准 Skill 客户端，并可打包为单 ZIP 导入 WorkBuddy），内置纯 Python 标准库 + SQLite 离线证据工作台，零外部依赖即可在 macOS / Windows / Linux 运行。
 
