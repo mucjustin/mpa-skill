@@ -2,11 +2,17 @@
 """Build a reproducible, single-Skill ZIP consumable by Skill importers.
 
 The package deliberately contains no parent repository, caches or real user data.
+
+SKILL.md keeps custom fields under the standard ``metadata`` mapping, which generic
+Skill validators require. WorkBuddy documents its display fields as top-level keys,
+so ``--target workbuddy`` lifts them in the archive only; the source stays unchanged.
 """
 from __future__ import annotations
 
 import argparse
+import json
 import os
+import re
 import sys
 import zipfile
 from pathlib import Path
@@ -16,6 +22,39 @@ SKILL = ROOT / "skills" / "mpa-skill"
 MAX_ARCHIVE_BYTES = 50 * 1024 * 1024
 FORBIDDEN_DIRS = {"__pycache__", ".mpa-evidence", ".git", ".pytest_cache"}
 FORBIDDEN_SUFFIXES = {".pyc", ".pyo", ".sqlite", ".sqlite3", ".db", ".key", ".pem"}
+
+
+TARGETS = ("standard", "workbuddy")
+WORKBUDDY_FIELDS = ("display_name", "display_name_en", "description_zh", "description_en",
+                    "version", "author", "examples_zh", "examples_en")
+
+
+def workbuddy_manifest(text):
+    """Return SKILL.md text with the metadata fields lifted to top-level keys."""
+    parts = re.fullmatch(r"---\n(.*?\n)---\n(.*)", text, re.S)
+    if parts is None:
+        raise ValueError("SKILL.md YAML frontmatter is missing")
+    front, body = parts.groups()
+    blocks = re.findall(r"(?ms)^metadata:[ \t]*\n((?:[ \t]+[^\n]*\n|\n)*)", front)
+    if len(blocks) != 1:
+        raise ValueError("SKILL.md requires one metadata mapping")
+    fields = re.findall(r"(?m)^  ([a-z_]+):[ \t]*(.*)\n((?:    .*\n)*)", blocks[0])
+    if tuple(name for name, _, _ in fields) != WORKBUDDY_FIELDS:
+        raise ValueError("SKILL.md metadata fields must be: " + ", ".join(WORKBUDDY_FIELDS))
+    lines = []
+    for name, value, nested in fields:
+        if value == "|":
+            # WorkBuddy documents examples as a list; the source stores one per line.
+            items = [line.strip() for line in nested.splitlines() if line.strip()]
+            lines.append(f"{name}:")
+            lines += [f"  - {json.dumps(item, ensure_ascii=False)}" for item in items]
+        elif value and not nested:
+            lines.append(f"{name}: {value}")
+        else:
+            raise ValueError(f"Unsupported metadata value: {name}")
+    start = front.index("metadata:")
+    kept = front[:start] + front[start:].split("\n", 1)[1].replace(blocks[0], "", 1)
+    return "---\n" + kept + "\n".join(lines) + "\n---\n" + body
 
 
 def skill_files():
@@ -42,7 +81,9 @@ def skill_files():
     return files
 
 
-def package(destination):
+def package(destination, target="standard"):
+    if target not in TARGETS:
+        raise ValueError(f"Unknown package target: {target}")
     output = Path(destination).expanduser().resolve()
     if output == SKILL or SKILL in output.parents:
         raise ValueError("Do not write generated packages inside Skill directory")
@@ -56,7 +97,11 @@ def package(destination):
                 info = zipfile.ZipInfo(arc.as_posix(), date_time=(2026, 1, 1, 0, 0, 0))
                 info.compress_type = zipfile.ZIP_DEFLATED
                 info.external_attr = (0o100644 << 16)
-                zf.writestr(info, real.read_bytes(), compress_type=zipfile.ZIP_DEFLATED)
+                data = real.read_bytes()
+                if target == "workbuddy" and arc.as_posix() == "mpa-skill/SKILL.md":
+                    text = data.decode("utf-8").replace("\r\n", "\n")
+                    data = workbuddy_manifest(text).encode("utf-8")
+                zf.writestr(info, data, compress_type=zipfile.ZIP_DEFLATED)
         if temp.stat().st_size > MAX_ARCHIVE_BYTES:
             raise ValueError("Generated ZIP exceeds 50 MiB")
         os.replace(temp, output)
@@ -69,9 +114,11 @@ def package(destination):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--output", default="dist/mpa-skill.zip")
+    parser.add_argument("--target", choices=TARGETS, default="standard",
+                        help="workbuddy lifts display fields to top-level frontmatter keys")
     args = parser.parse_args()
     try:
-        file, count = package(args.output)
+        file, count = package(args.output, args.target)
         print(f"SKILL PACKAGE PASS: {file} ({count} files)")
     except (OSError, ValueError) as exc:
         print(f"SKILL PACKAGE FAIL: {exc}", file=sys.stderr)

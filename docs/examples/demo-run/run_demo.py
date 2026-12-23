@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run a complete, reproducible v2.4.0 evidence-workbench demo in a temporary directory.
+"""Run a complete, reproducible evidence-workbench demo (v2.4.0+) in a temporary directory.
 
 Uses only synthetic materials inside docs/examples/demo-run/ and leaves no
 .mpa-evidence/ registry behind in the repository.

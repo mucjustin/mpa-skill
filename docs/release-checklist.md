@@ -15,7 +15,7 @@
 
 1. 该 tag 的 release 已存在 → 打印 `Release vX.Y.Z already exists; do not overwrite published artifacts.`，`exit 0`（所以纯文档提交推上 main 是安全的，不会重发）。
 2. tag 已存在但指向别的 commit → `exit 1`，发布失败。
-3. 都不存在 → `gh release create --target "$GITHUB_SHA" --notes-file docs/releases/vX.Y.Z.md --latest`，上传 `mpa-skill.zip` 与 `SHA256SUMS`。
+3. 都不存在 → `gh release create --target "$GITHUB_SHA" --notes-file docs/releases/vX.Y.Z.md --latest`，上传 `mpa-skill.zip`、`mpa-skill-workbuddy.zip` 与 `SHA256SUMS`。
 
 ## 1. 六处版本轴，必须在同一次提交里对齐
 
@@ -38,6 +38,8 @@ python3 -m unittest discover -s tests      # 期望：Ran N tests ... OK
 python3 tools/check_release.py             # 期望：RELEASE METADATA PASS: vX.Y.Z
 python3 tools/package_skill.py --output /tmp/dist/mpa-skill.zip
                                            # 期望：SKILL PACKAGE PASS: ... (N files)
+python3 tools/package_skill.py --target workbuddy --output /tmp/dist/mpa-skill-workbuddy.zip
+                                           # 期望：同样的文件数
 ```
 
 | 命令 | 失败时的第一动作 |
@@ -88,7 +90,7 @@ gh api "/repos/OWNER/REPO/actions/runs/<RUN_ID>/jobs" \
 ```bash
 cd /tmp && rm -rf postcheck && mkdir postcheck && cd postcheck
 gh release download vX.Y.Z -R OWNER/REPO
-shasum -a 256 -c SHA256SUMS                    # 期望：mpa-skill.zip: OK
+shasum -a 256 -c SHA256SUMS                    # 期望：两个 ZIP 均为 OK
 unzip -p mpa-skill.zip mpa-skill/SKILL.md | grep 'metadata\|version:'
 gh api /repos/OWNER/REPO/releases/tags/vX.Y.Z --jq '.body' | head -20
 ```

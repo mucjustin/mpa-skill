@@ -123,13 +123,13 @@ Convert the attached non-MPA report, raw data, and existing conclusions into MPA
 
 #### WorkBuddy Import (Single-Skill ZIP)
 
-Download `mpa-skill.zip` (and verify `SHA256SUMS`) from [GitHub Releases](https://github.com/mucjustin/mpa-skill/releases/latest), or build it locally:
+Download `mpa-skill-workbuddy.zip` from [GitHub Releases](https://github.com/mucjustin/mpa-skill/releases/latest) and verify `SHA256SUMS` (v2.4.1 and earlier only ship `mpa-skill.zip`, which works the same but shows the English ID and description on its card), or build it locally:
 
 ```bash
-python3 tools/package_skill.py --output dist/mpa-skill.zip
+python3 tools/package_skill.py --target workbuddy --output dist/mpa-skill-workbuddy.zip
 ```
 
-Import via WorkBuddy → Skills → Add Skill → Upload Skill. **ZIP structure and isolated CLI execution are CI-verified; in-app WorkBuddy GUI import is not yet verified.** See [installation and compatibility](docs/install-and-compatibility.md).
+Import via WorkBuddy → Skills → Add Skill → Upload Skill. **Import and a synthetic-material trial were tested in WorkBuddy 5.13.2 on macOS; the Windows client is untested.** See [installation and compatibility](docs/install-and-compatibility.md).
 
 #### Initialize a Local Workspace (Optional)
 

@@ -35,7 +35,9 @@ jobs:
         run: python tools/check_release.py
 
       - name: Build distributable skill ZIP
-        run: python tools/package_skill.py --output dist/mpa-skill.zip
+        run: |
+          python tools/package_skill.py --output dist/mpa-skill.zip
+          python tools/package_skill.py --target workbuddy --output dist/mpa-skill-workbuddy.zip
 
       - name: Upload installable skill package
         if: ${{ matrix.os == 'ubuntu-latest' && matrix.python == '3.13' }}
@@ -72,7 +74,8 @@ jobs:
           set -euo pipefail
           python tools/check_release.py
           python tools/package_skill.py --output dist/mpa-skill.zip
-          (cd dist && sha256sum mpa-skill.zip > SHA256SUMS)
+          python tools/package_skill.py --target workbuddy --output dist/mpa-skill-workbuddy.zip
+          (cd dist && sha256sum mpa-skill.zip mpa-skill-workbuddy.zip > SHA256SUMS)
 
       - name: Publish tag and release only for new version
         shell: bash
@@ -94,7 +97,7 @@ jobs:
               exit 1
             fi
           fi
-          gh release create "$TAG" dist/mpa-skill.zip dist/SHA256SUMS \
+          gh release create "$TAG" dist/mpa-skill.zip dist/mpa-skill-workbuddy.zip dist/SHA256SUMS \
             --target "$GITHUB_SHA" \
             --title "v$VERSION — MPA Research Agent / 公共管理证据研究助手" \
             --notes-file "$NOTES" \

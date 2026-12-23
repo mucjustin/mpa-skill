@@ -123,13 +123,13 @@ python3 docs/examples/demo-run/run_demo.py
 
 #### WorkBuddy 导入（单目录 ZIP）
 
-从 [GitHub Releases](https://github.com/mucjustin/mpa-skill/releases/latest) 直接下载对应版本的 `mpa-skill.zip`（并核对 `SHA256SUMS`），或本地自行打包：
+从 [GitHub Releases](https://github.com/mucjustin/mpa-skill/releases/latest) 下载 `mpa-skill-workbuddy.zip`（v2.4.1 及更早版本只有 `mpa-skill.zip`，功能相同，但卡片显示英文名和描述）并核对 `SHA256SUMS`，或本地自行打包：
 
 ```bash
-python3 tools/package_skill.py --output dist/mpa-skill.zip
+python3 tools/package_skill.py --target workbuddy --output dist/mpa-skill-workbuddy.zip
 ```
 
-在 WorkBuddy「技能 → 添加技能 → 上传技能」导入该 ZIP。**ZIP 结构与隔离运行已通过 CI 验证；WorkBuddy 客户端 GUI 实际导入尚未实测。** 详见 [Codex / WorkBuddy 安装与兼容性说明](docs/install-and-compatibility.md)。
+在 WorkBuddy「技能 → 添加技能 → 上传技能」导入该 ZIP。**已在 WorkBuddy 5.13.2（macOS）实测导入和合成材料试用；Windows 客户端尚未实测。** 详见 [Codex / WorkBuddy 安装与兼容性说明](docs/install-and-compatibility.md)。
 
 #### 初始化本地研究工作区（可选）
 
