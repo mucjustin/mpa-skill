@@ -45,7 +45,7 @@
 
 <br>
 
-> **Current release: `v2.4.1`** · [GitHub Releases &amp; ZIP](https://github.com/mucjustin/mpa-skill/releases/latest) · [Changelog](CHANGELOG.md) · [Release Checklist](docs/release-checklist.md)
+> **Current release: `v2.4.2`** · [GitHub Releases &amp; ZIP](https://github.com/mucjustin/mpa-skill/releases/latest) · [Changelog](CHANGELOG.md) · [Release Checklist](docs/release-checklist.md)
 >
 > A self-contained **Agent Skill** (for Codex, Antigravity, and compatible Skill hosts, plus a single-folder WorkBuddy ZIP) with a bundled zero-dependency Python 3.10+ / SQLite offline evidence workbench across macOS, Windows, and Linux.
 
