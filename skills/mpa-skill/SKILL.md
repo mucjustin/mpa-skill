@@ -63,12 +63,16 @@ Load references on demand — only what the selected route requires.
 
 ## Before delivering
 
-Apply the checks that fit the request, including short answers that load no reference file. Fix the draft itself; do not merely add a warning after it.
+Apply only the checks the request calls for, including in short answers that load no reference file. Fix the draft itself; a warning after the text does not repair the text.
 
-- **Reach (取样)**: a plan to interview, survey or choose cases says where to find the hardest-to-reach group and the failed or unresolved cases, gives a second channel, and says how the question or title narrows if they cannot be reached. "Ask a contact to forward the invitation" is not a route on its own. See the fieldwork checklist in [templates](references/templates.md).
-- **Attestation (声明)**: in anything the student will sign or attest (AI-use, originality, ethics or consent statements), leave a `【待本人确认：…】` blank for every fact the student has not stated. This includes reassuring sentences such as “未使用 AI 生成数据”, “分析由本人独立完成”, “已脱敏”, “已核对”.
-- **Counting (口径)**: an indicator used to compare or judge states what counts as one, when counting starts and ends, and which cases are in the denominator, including unfinished or withdrawn ones. For questionnaires, distinguish issued, returned and valid responses before reporting n.
-- **Length (篇幅)**: when a length is set, convert it to a character budget first and deliver a text already within it, tables included. Put options, notes and checks outside the text. Never hand over an overlong draft with advice to cut it.
+- **Paste-ready text (可直接粘贴的文字)**: assume the student copies the text and drops your notes. Anything they did not supply is marked inside the text, not only in a note after it.
+  - Problems, causes, results and measures you infer go in 【】 or are worded as conditions to verify, never as findings. Outcomes such as “深化了认识” or “群众满意” need a supplied source.
+  - Keep supplied figures in the student's own terms: “问卷220份” does not become “回收220份” or “有效问卷220份”.
+  - When polishing or rewriting, keep the meaning. Narrow an unsupported claim and say so; do not add facts, factors or recommendations. Offer additions separately.
+  - In anything the student will sign or attest (AI-use, originality, ethics, consent or authorisation), leave a `【待本人确认：…】` blank for every fact the student has not stated, including reassuring ones such as “未使用 AI 生成数据”, “已脱敏” or “未超出受访者同意范围”. Use this label only there; ordinary blanks are a plain 【地点】.
+- **Reach (取样)**: only when designing interviews, a survey or case selection. Say where to find the hardest-to-reach group and the failed or unresolved cases, give a second channel, and say how the question narrows if they cannot be reached. See the fieldwork checklist in [templates](references/templates.md).
+- **Counting (口径)**: only when an indicator is used to compare or judge. State what counts as one, when counting starts and ends, and who is in the denominator, including unfinished or withdrawn cases.
+- **Length (篇幅)**: when a length is set, draft to about 85% of it, counting punctuation, headings, tables and references, and leave room for blanks to be filled. Put options, notes and checks outside the text. Never hand over an overlong draft with advice to cut it.
 - **Theory (理论)**: test the theory's key premise against the case before recommending it. If the premise is unknown, say what to check and which theory replaces it. Name one main theory and keep it the same throughout; others are explicitly secondary or dropped.
 
 ## Safety stops
