@@ -45,7 +45,7 @@
 
 <br>
 
-> **Current release: `v2.4.3`** · [GitHub Releases &amp; ZIP](https://github.com/mucjustin/mpa-skill/releases/latest) · [Changelog](CHANGELOG.md) · [Release Checklist](docs/release-checklist.md)
+> **Current release: `v2.5.0`** · [GitHub Releases &amp; ZIP](https://github.com/mucjustin/mpa-skill/releases/latest) · [Changelog](CHANGELOG.md) · [Release Checklist](docs/release-checklist.md)
 >
 > A self-contained **Agent Skill** (for Codex, Antigravity, and compatible Skill hosts, plus a single-folder WorkBuddy ZIP) with a bundled zero-dependency Python 3.10+ / SQLite offline evidence workbench across macOS, Windows, and Linux.
 
@@ -164,7 +164,7 @@ npx skills remove mpa-skill -g -y    # Uninstall (keeps your workspace and confi
 
 ### 1. MPA Research Spine &amp; Fourteen Task Routes
 
-Uses the eight **MPA Research Spine** links (*public problem, stakeholders &amp; public value, institutional context, theory, evidence, method, analysis, implementable recommendations*) as an on-demand diagnostic checklist across 14 composable routes—course study, case analysis, case competitions, policy memos, literature maps, proposals, fieldwork, data analysis, thesis chapters, defence prep, non-MPA conversion, workplace topics, coaching mode, and AI-use disclosure—backed by a built-in ontology of 28 public-management theories and 14 China governance contexts.
+Uses the eight **MPA Research Spine** links (*public problem, stakeholders &amp; public value, institutional context, theory, evidence, method, analysis, implementable recommendations*) as an on-demand diagnostic checklist across 14 composable routes—course study, case analysis, case competitions, policy memos, literature maps, proposals, fieldwork, data analysis, thesis chapters, defence prep, non-MPA conversion, workplace topics, coaching mode, and AI-use disclosure—backed by a built-in ontology of 43 public-management theories and 14 China governance contexts.
 
 <p align="center">
   <img src="assets/spine.svg" alt="MPA Research Spine model" width="100%">

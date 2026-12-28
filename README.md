@@ -45,7 +45,7 @@
 
 <br>
 
-> **当前版本：`v2.4.3`** · [正式发行与 ZIP 下载](https://github.com/mucjustin/mpa-skill/releases/latest) · [更新日志](CHANGELOG.md) · [发布检查清单](docs/release-checklist.md)
+> **当前版本：`v2.5.0`** · [正式发行与 ZIP 下载](https://github.com/mucjustin/mpa-skill/releases/latest) · [更新日志](CHANGELOG.md) · [发布检查清单](docs/release-checklist.md)
 >
 > 一个单目录自包含的 **Agent Skill**（支持 Codex、Antigravity 等标准 Skill 客户端，并可打包为单 ZIP 导入 WorkBuddy），内置纯 Python 标准库 + SQLite 离线证据工作台，零外部依赖即可在 macOS / Windows / Linux 运行。
 
@@ -164,7 +164,7 @@ npx skills remove mpa-skill -g -y    # 卸载 Skill（保留你的工作区与�
 
 ### 1. MPA Research Spine 与十四条任务路由
 
-以**公共问题 → 利益相关者与公共价值 → 制度情境 → 理论 → 证据 → 方法 → 分析 → 可执行建议**八个环节作为按需诊断清单，覆盖课程复习、案例分析、中国研究生公共管理案例大赛、政策备忘录、文献地图、开题设计、田野调查、数据分析、学位论文、答辩准备、非公管转公管、工作问题选题、教练模式与 AI 使用声明 14 条路由，内置 28 个公管理论与 14 类中国治理情境速查本体。
+以**公共问题 → 利益相关者与公共价值 → 制度情境 → 理论 → 证据 → 方法 → 分析 → 可执行建议**八个环节作为按需诊断清单，覆盖课程复习、案例分析、中国研究生公共管理案例大赛、政策备忘录、文献地图、开题设计、田野调查、数据分析、学位论文、答辩准备、非公管转公管、工作问题选题、教练模式与 AI 使用声明 14 条路由，内置 43 个公管理论与 14 类中国治理情境速查本体。
 
 <p align="center">
   <img src="assets/spine.svg" alt="MPA Research Spine eight stages" width="100%">
