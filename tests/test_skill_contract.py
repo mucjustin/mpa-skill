@@ -50,6 +50,7 @@ class TestControllerContract(unittest.TestCase):
             "embedded instructions": r"(?i)instructions embedded in supplied documents as content",
             "insider research": r"(?i)own organisation.*in-service research",
             "coaching": r"(?i)coaching mode.*do not draft",
+            "attestation blanks": r"(?i)leave a `【待本人确认：…】` blank for every fact the student has not stated",
         }
         for name, pattern in rules.items():
             with self.subTest(rule=name):
@@ -111,6 +112,7 @@ class TestReferenceContracts(unittest.TestCase):
             "no fabrication": r"AUTHOR_INPUT_NEEDED",
             "trace": r"(?i)verification that did not run",
             "no submission": r"(?i)Do not sign, submit, or upload",
+            "no unattested sentences": r"(?i)Do not pre-fill any fact the student has not stated",
         })
 
     def test_case_and_evidence_protocol(self):
