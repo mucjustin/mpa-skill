@@ -10,6 +10,15 @@ Use when a task relies on an existing literature library, source catalog or supp
 - Check citation identity and the actual passage, page or section. For OCR, compare material quotations, formulas and numbers with the rendered original. A quotation matched in an extracted packet establishes consistency with that packet only.
 - Distinguish what authors report from independently corroborated facts. A paper's causal claim or successful local case does not by itself establish causality or transfer to the target setting. Identify rival explanations and target-context checks when they affect the requested claim.
 
+## Work from reading notes without overstating them
+
+- Record what the note covers: full text, key sections only, abstract only, or title only. When empirical or case chapters were not read, do not report the paper's detailed findings or numbers as checked. A title-only or corrupted entry supports no claim; list it as a source to obtain.
+- Trust note content over metadata when they disagree: a field marked "abstract unavailable" may sit above usable text, and a category label may be wrong. Report the mismatch.
+- Separate three voices: what the author found, what the author proposed but did not test, and what the note-taker added. Local analogies and policy lessons in a note are often the note-taker's extension; never attribute them to the author.
+- Check numbers inside the note before using them: does the share match the counts, does the sign in prose match the table, do two chapters use the same definition? On a mismatch, withhold the number, state the conflict, and return to the original.
+- Weigh the genre: newspaper features, official publicity, leaders' commentaries and book reviews can document statements or context, not policy effects.
+- Do not redistribute a user's private notes. Paraphrase the published idea and cite the original work.
+
 ## Check project feasibility separately
 
 Literature can justify concepts and candidate methods; it does not establish access to project data. For quantitative or longitudinal designs, inspect permission, codebooks, units, time points, matching identifiers, measurement comparability, sample size, missingness and attrition before calling the design feasible. For fieldwork, check site access, sampling and consent. If unavailable, keep the design provisional and identify the smallest next check.

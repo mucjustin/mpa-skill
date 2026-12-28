@@ -48,6 +48,7 @@ Load references on demand — only what the selected route requires.
 | Substantial research output | [research contract](references/mpa-research-contract.md) |
 | Theory selection or thesis/research-design drafting | [MPA knowledge base](references/mpa-knowledge.md) |
 | Explaining how public organisations behave: formalism, paperwork and burden reduction, target pressure, tiao-kuai conflict, frontline discretion, administrative burden, digital or algorithmic processes | [bureaucracy theory](references/bureaucracy-theory.md) |
+| Diagnosing a specific policy field (water and environment, housing and community renewal, education, collaboration, public participation, digital government), judging whether a policy worked, or self-checking a thesis for common weaknesses | [policy domains](references/policy-domains.md) |
 | Case analysis or policy recommendations | [MPA knowledge base](references/mpa-knowledge.md) (china contexts section) |
 | Substantive case research, case-based design or case competition | [case research](references/case-research.md) + [evidence protocol](references/evidence-protocol.md); for local evidence operations use [bundled evidence CLI guide](references/evidence-workbench-usage.md) |
 | Course assignments or study planning | [MPA knowledge base](references/mpa-knowledge.md) (course map section) |
