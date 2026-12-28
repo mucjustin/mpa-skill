@@ -140,6 +140,22 @@ class TestReferenceContracts(unittest.TestCase):
         })
         self.assertIn("bureaucracy-theory.md", read(REFS / "routing.md"))
 
+    def test_policy_domains_and_reading_notes(self):
+        self.check("policy-domains.md", {
+            "candidate not evidence": r"分析候选，不是证据",
+            "no citing the skill": r"不能引用本文件",
+            "rival required": r"至少一个竞争解释",
+            "output is not outcome": r"都不是结果",
+            "no fabrication": r"不编造事实、数据或文献",
+        })
+        self.check("evidence-readiness.md", {
+            "reading scope": r"(?i)title-only or corrupted entry supports no claim",
+            "note-taker voice": r"(?i)never attribute them to the author",
+            "private notes": r"(?i)do not redistribute a user's private notes",
+        })
+        self.assertRegex(read(REFS / "bureaucracy-theory.md"), r"引申要标明")
+        self.assertIn("policy-domains.md", read(REFS / "routing.md"))
+
     def test_execution_handbook(self):
         self.check("execution.md", {
             "STATE_UNKNOWN stop": r"(?i)STATE_UNKNOWN.*(?:stop|pause)",
