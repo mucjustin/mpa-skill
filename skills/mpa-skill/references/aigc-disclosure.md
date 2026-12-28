@@ -22,6 +22,15 @@ Generate the statement only from tool use that actually happened in this session
 | 参数设置 parameter settings | prompts, models, options the student actually set | attested by student; do not fabricate |
 | 验证过程 verification process | checks that actually ran: source re-verification, numeric re-run, citation checks, page-anchored audits | never describe a verification that did not run |
 
+## Unattested sentences
+
+A statement speaks in the student's voice, so a default sentence is a claim. Do not pre-fill any fact the student has not stated, positive or negative, even with a reminder underneath. Leave a blank with the options, for example:
+
+- `【待本人确认：AI 是否参与了编码、归纳或观点提炼？参与／未参与；如参与，写明范围和复核方式】`
+- `【待本人确认：受访者是否知情 AI 处理？上传前是否脱敏？工具是本地还是在线？】`
+
+Do not write “未使用 AI 生成……”, “分析与结论由本人独立完成”, “已脱敏”, “已逐条核对” or “上述内容属实” until the student confirms them. If recordings already went to an online service without notice or de-identification, offer wording that discloses it truthfully, and advise telling the supervisor before submission.
+
 ## Verification-trace rule
 
 Each verification-process entry must trace to an executed check. If the student cannot attest a check, record `AUTHOR_INPUT_NEEDED`. A statement with unresolved fields is a draft, not a final deliverable.
